@@ -69,6 +69,81 @@ export function resolveSubjectPlaceholders(
   return stripUnreplacedPlaceholders(resolved);
 }
 
+export interface ResendSendResult {
+  success: boolean;
+  messageId?: string;
+  error?: string;
+}
+
+/**
+ * Send one email through the Resend HTTPS API (https://api.resend.com/emails).
+ * This is the primary path in production: Railway blocks outbound SMTP, so
+ * nodemailer can never connect from the Railway network (verified 2 Dec
+ * 2026 — "Connection timeout" on ports 465 and 587, while the same host
+ * answers fine from outside Railway). Attachments are sent as base64
+ * content; a single unreadable attachment is dropped, not fatal.
+ */
+export async function sendViaResend(
+  options: SendMailOptions,
+  senderDisplayName: string
+): Promise<ResendSendResult> {
+  const apiKey = config.resend.apiKey;
+  if (!apiKey) return { success: false, error: 'RESEND_API_KEY is not configured.' };
+  const fromEmail = config.resend.fromEmail;
+  const attachments: Array<{ filename: string; content: string; content_type?: string }> = [];
+  for (const att of options.attachments || []) {
+    try {
+      const content =
+        typeof att.content === 'string'
+          ? att.content
+          : att.path
+            ? fs.readFileSync(att.path).toString('base64')
+            : null;
+      if (content) {
+        attachments.push({
+          filename: att.filename,
+          content,
+          content_type: att.contentType,
+        });
+      }
+    } catch {
+      // Drop one bad attachment instead of failing the whole send.
+    }
+  }
+  const headers: Record<string, string> = {};
+  if (options.inReplyTo) headers['In-Reply-To'] = options.inReplyTo;
+  if (options.references && options.references.length > 0) {
+    headers.References = options.references.join(' ');
+  }
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${senderDisplayName} <${fromEmail}>`,
+        to: [options.to],
+        subject: stripUnreplacedPlaceholders(options.subject),
+        text: stripUnreplacedPlaceholders(options.text),
+        html: options.html ? stripUnreplacedPlaceholders(options.html) : undefined,
+        reply_to: options.replyTo || config.resend.replyTo,
+        headers: Object.keys(headers).length > 0 ? headers : undefined,
+        attachments: attachments.length > 0 ? attachments : undefined,
+      }),
+      signal: AbortSignal.timeout(25_000),
+    });
+    const body: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { success: false, error: body?.message || `Resend error ${res.status}` };
+    }
+    return { success: true, messageId: body?.id };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Resend request failed' };
+  }
+}
+
 export class SmtpService {
   private transporter: Transporter | null = null;
 
@@ -124,6 +199,21 @@ export class SmtpService {
       };
     }
 
+    const senderDisplayName = options.fromName || 'Jamal - JIMY EXPORT';
+
+    // Primary path: Resend HTTPS API (Railway blocks outbound SMTP).
+    if (config.resend.provider === 'resend' && config.resend.apiKey) {
+      const resend = await sendViaResend(options, senderDisplayName);
+      if (resend.success) {
+        return {
+          success: true,
+          messageId: resend.messageId,
+          deliveryStatus: 'accepted',
+        };
+      }
+      console.warn('[SMTP] Resend send failed, falling back to SMTP:', resend.error);
+    }
+
     this.initTransporter();
 
     if (!this.transporter) {
@@ -155,8 +245,6 @@ export class SmtpService {
         }
       }
     }
-
-    const senderDisplayName = options.fromName || 'Jamal - JIMY EXPORT';
 
     const mailPayload: Record<string, any> = {
       from: `"${senderDisplayName}" <${config.smtp.user.trim()}>`,
