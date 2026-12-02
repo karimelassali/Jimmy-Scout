@@ -78,9 +78,11 @@ export class TelegramService {
     const price = deal.askingPrice || deal.machinery[0]?.asking_price || 'À négocier';
     const seller = deal.sellerName || 'Responsable Matériel';
     const phone = deal.sellerPhone || 'Non communiqué';
+    const railwayDomain = process.env.RAILWAY_PUBLIC_DOMAIN?.trim();
     const baseAppUrl = (
       process.env.NEXT_PUBLIC_APP_URL ||
       process.env.APP_URL ||
+      (railwayDomain ? `https://${railwayDomain.replace(/^https?:\/\//, '')}` : '') ||
       'https://jimy-scout.vercel.app'
     ).replace(/\/$/, '');
     const deepLink = deal.leadId

@@ -2,6 +2,7 @@ import { AgentAction, SwissLanguage } from '@/packages/types/src/database.ts';
 import { supabaseDataService } from './supabase.service.ts';
 import { smtpService } from './smtp.service.ts';
 import { telegramService } from './telegram.service.ts';
+import { hasPlaceholderSender } from './outbound-scheduler.service.ts';
 import { isSwissBusinessHours } from '../scheduler.ts';
 
 function addBusinessDays(date: Date, days: number): Date {
@@ -76,6 +77,13 @@ export class AgentOrchestratorService {
 
   private async sendEmailAction(action: AgentAction) {
     const settings = await supabaseDataService.getSettings();
+    if (hasPlaceholderSender(settings)) {
+      await supabaseDataService.updateAgentAction(action.id, {
+        status: 'pending_approval',
+        error: 'Expéditeur non configuré dans Réglages.',
+      });
+      return;
+    }
     const sentToday = await supabaseDataService.getTodaySentCount(new Date());
     if (sentToday >= settings.daily_limit) {
       await supabaseDataService.updateAgentAction(action.id, {

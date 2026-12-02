@@ -1161,7 +1161,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="font-semibold text-slate-600 block mb-1">
                         Prix d’achat visé (CHF)

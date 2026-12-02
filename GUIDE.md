@@ -27,6 +27,9 @@
    - [Tab 3: Email Persona (Buyer Identity & Trilingual Templates)](#tab-3-email-persona-buyer-identity--trilingual-templates)
    - [Tab 4: Target Criteria (Equipment Specs & Canton Routing)](#tab-4-target-criteria-equipment-specs--canton-routing)
    - [Tab 5: Suppression & Opt-Out Registry (Swiss LPD/DSG Shield)](#tab-5-suppression--opt-out-registry-swiss-lpddsg-shield)
+   - [Tab 6: Scanner (Business Card OCR)](#tab-6-scanner-business-card-ocr)
+   - [Tab 7: Zefix (Swiss Register Check)](#tab-7-zefix-swiss-register-check)
+   - [Guide screen](#guide-screen)
 3. [🚀 Daily 5-Minute Workflow for Jamal](#-3-daily-5-minute-workflow-for-jamal)
 4. [🤖 How Gemini AI Classifies Contractor Replies](#-4-how-gemini-ai-classifies-contractor-replies)
 5. [🔌 Live Infrastructure & Credentials Reference](#-5-live-infrastructure--credentials-reference)
@@ -46,7 +49,7 @@ flowchart LR
 
     subgraph STAGE_2 ["2. TRILINGUAL SMTP OUTREACH"]
         C --> D{"🛡️ LPD Opt-Out<br/>& Business Hours?"}
-        D -- "Clear (08:00-17:30 CET)" --> E["📧 Infomaniak SMTP<br/>info@jimyexport.ch"]
+        D -- "Clear (08:30-17:00 Europe/Zurich)" --> E["📧 Infomaniak SMTP<br/>info@jimyexport.ch"]
     end
 
     subgraph STAGE_3 ["3. INBOX & GEMINI AI TRIAGE"]
@@ -70,7 +73,14 @@ flowchart LR
 
 ## 🎛️ 2. Tab-by-Tab Operator Guide
 
-The top navigation bar gives you instant access to **5 specialized command views**, plus live status indicators in the top-right corner (**Swiss CET Clock**, **Agent Active/Paused Switch**, and **New Deal Counter**).
+The bottom navigation bar gives you instant access to **7 tabs** — Accueil (Mission
+Control), Dossiers (Incoming Deals), Envoyés (Outbound Emails), Régions (Targets),
+Scanner (Business Card OCR), Réglages (Email Persona / Settings) and Zefix — plus a
+**Guide** screen opened from the header, and live status indicators in the top-right
+corner (**Swiss CET Clock**, **Agent Active/Paused Switch**, and **New Deal Counter**).
+The sections below follow the guide's older numbering for the first five screens
+(Deals, Mission Control, Persona, Targets, Suppression — Suppression lives inside
+the Targets/Settings area, not as its own bottom tab).
 
 ---
 
@@ -102,7 +112,7 @@ Mission Control lets you monitor and trigger every engine in real time:
 | **🟢 Démarrer / Pause Agent** | Toggles the background autonomous worker on or off. | Keep **Active** during the week so outreach and inbox polling run automatically. |
 | **📤 Send Next Email Now** | Picks the next queued contractor from your target list and sends a real localized email via `info@jimyexport.ch` (`mail.infomaniak.com`). | Use anytime you want to immediately dispatch the next outreach email without waiting for the timer. |
 | **📬 Poll IMAP Inbox** | Connects to `mail.infomaniak.com:993`, reads all unread replies in `info@jimyexport.ch`, runs Gemini triage, saves leads, and fires Telegram alerts. | Click whenever you want an immediate inbox check (also runs automatically every 60 seconds). |
-| **📲 Test Telegram** | Sends a live verification alert to `@Jimy_scout_bot` (Chat ID `6815209178`). | Use to verify mobile push notifications on your phone. |
+| **📲 Test Telegram** | Sends a live verification alert to `@Jimy_scout_bot` (configured via `TELEGRAM_CLIENT_CHAT_ID`). | Use to verify mobile push notifications on your phone. |
 | **🔍 Discover Contractors** | Scrapes real public Swiss civil engineering companies by canton (`VD`, `VS`, `GE`, `FR`, `BE`, `ZH`, `TI`) from OpenStreetMap Overpass & public web directories. | Use when expanding into a new Swiss canton to populate your target queue. |
 | **📂 Import Prospects** | Bulk-import your own list of Swiss BTP contractors via CSV or JSON (`Company Name, Email, Canton, Website, Phone`). | Use to upload existing contractor lists or trade show directories. |
 | **🧪 Test Reply Injector** | Lets you paste or load a realistic German, French, Italian, or Opt-Out contractor reply and run it through the live Gemini + Telegram + CRM pipeline. | Ideal for testing how Gemini extracts machinery specs without sending an external email. |
@@ -153,6 +163,27 @@ Protects your business under the **Swiss Federal Act on Data Protection (LPD / D
 
 ---
 
+### Tab 6: `Scanner` (Business Card OCR)
+
+Photograph a contractor's business card. Gemini reads the printed name, email,
+phone, address and canton — it never invents an email from a domain; if no email
+is printed on the card, the email field stays empty. Check the extracted card
+before saving it as a target company.
+
+### Tab 7: `Zefix` (Swiss Register Check)
+
+Standalone, read-only check against the Swiss commercial register (Zefix). Type a
+company name and it returns the normalized register entries (legal seat, UID).
+It never triggers discovery, never touches the queue, companies or leads, and
+never sends anything. Needs `ZEFIX_USERNAME` / `ZEFIX_PASSWORD` on the server;
+without them the server answers that Zefix is not configured.
+
+### Guide screen
+
+This guide itself, opened from the header. It is a help screen, not a bottom tab.
+
+---
+
 ## 🚀 3. Daily 5-Minute Workflow for Jamal
 
 ```mermaid
@@ -178,7 +209,7 @@ sequenceDiagram
 
 ## 🧠 4. How Gemini AI Classifies Contractor Replies
 
-Every incoming email to `info@jimyexport.ch` is evaluated by `gemini-3.8-flash` (with automatic failover to `gemini-flash-latest` and `gemini-2.5-flash`) using a strict JSON schema:
+Every incoming email to `info@jimyexport.ch` is evaluated by `gemini-3.8-flash` (with automatic failover to `gemini-flash-latest` and `gemini-3.5-flash-lite`) using a strict JSON schema:
 
 <details>
 <summary><b>🔥 Click to view example JSON output produced by Gemini Triage</b></summary>
@@ -229,7 +260,7 @@ All 5 external services are pre-configured and verified in your environment:
 | :--- | :--- | :--- | :--- |
 | **Outbound SMTP** | `mail.infomaniak.com:587` (STARTTLS) | `info@jimyexport.ch` | 🟢 **LIVE** |
 | **Inbound IMAP** | `mail.infomaniak.com:993` (SSL/TLS) | `info@jimyexport.ch` | 🟢 **LIVE** |
-| **AI Triage Engine** | Google GenAI SDK | `gemini-3.8-flash` + `gemini-flash-latest` / `gemini-2.5-flash` fallback | 🟢 **LIVE** |
+| **AI Triage Engine** | Google GenAI SDK | `gemini-3.8-flash` + `gemini-flash-latest` / `gemini-3.5-flash-lite` fallback | 🟢 **LIVE** |
 | **Mobile Alerts** | Telegram Bot API | `@Jimy_scout_bot` | 🟢 **LIVE** |
 | **Database & CRM** | Supabase Cloud + Local Sync | PostgreSQL with RLS | 🟢 **LIVE** |
 

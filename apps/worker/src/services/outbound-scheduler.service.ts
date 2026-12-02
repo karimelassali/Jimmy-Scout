@@ -44,6 +44,22 @@ export interface OutboundStepResult {
   error?: string;
 }
 
+/**
+ * True when sender identity still holds unreplaced placeholders (e.g. from seed.sql)
+ * or is blank, so real outreach cannot go out under "[CLIENT NAME]" / "[CLIENT PHONE]".
+ */
+export function hasPlaceholderSender(settings: {
+  sender_name?: string | null;
+  sender_email?: string | null;
+  sender_phone?: string | null;
+}): boolean {
+  const check = (val?: string | null) => {
+    const trimmed = (val || '').trim();
+    return !trimmed || /^\[.*\]$/.test(trimmed) || /\[CLIENT\s+(NAME|PHONE|EMAIL)\]/i.test(trimmed);
+  };
+  return check(settings.sender_name) || check(settings.sender_phone) || check(settings.sender_email);
+}
+
 export class OutboundSchedulerService {
   private timerHandle: NodeJS.Timeout | null = null;
   private isRunningLoop = false;
@@ -80,6 +96,9 @@ export class OutboundSchedulerService {
 
     if (!settings.is_active || !settings.outreach_active) {
       state = 'paused';
+      nextSendAt = null;
+    } else if (hasPlaceholderSender(settings)) {
+      state = 'blocked';
       nextSendAt = null;
     } else if (meta.last_error) {
       state = 'failed';
@@ -141,6 +160,14 @@ export class OutboundSchedulerService {
       return {
         status: 'paused',
         message: 'Les envois sont en pause. Activez Jimy et l’envoi automatique.',
+      };
+    }
+
+    if (hasPlaceholderSender(settings)) {
+      return {
+        status: 'paused',
+        message:
+          'Renseignez le nom, le courriel et le téléphone de l’expéditeur dans Réglages avant d’envoyer.',
       };
     }
 

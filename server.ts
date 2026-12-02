@@ -86,6 +86,39 @@ function getConfiguredAdminToken(): string {
   return (process.env.JIMISCOUT_ADMIN_TOKEN || process.env.ADMIN_API_TOKEN || '').trim();
 }
 
+function safeTimingEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function isHttpsRequest(req: express.Request): boolean {
+  if (req.secure) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return proto === 'https';
+}
+
+// Production is NODE_ENV=production (what `npm run start` sets) or any
+// Railway/Vercel environment. In production the
+// admin API must never silently allow requests just because no token was
+// configured — that was the old behaviour and it left every /api/* route
+// open on the public Railway URL. In local dev (no production marker) the
+// old permissive behaviour is kept so the dashboard works without a token.
+function isProductionRuntime(): boolean {
+  return (
+    process.env.NODE_ENV === 'production' ||
+    Boolean(
+      process.env.RAILWAY_ENVIRONMENT ||
+        process.env.RAILWAY_PROJECT_ID ||
+        process.env.VERCEL
+    )
+  );
+}
+
 function computeSessionCookieValue(token: string): string {
   return crypto.createHmac('sha256', token).update('jimiscout-owner-session-v1').digest('hex');
 }
@@ -97,8 +130,12 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
     const idx = pair.indexOf('=');
     if (idx > 0) {
       const k = pair.slice(0, idx).trim();
-      const v = decodeURIComponent(pair.slice(idx + 1).trim());
-      out[k] = v;
+      const rawVal = pair.slice(idx + 1).trim();
+      try {
+        out[k] = decodeURIComponent(rawVal);
+      } catch {
+        out[k] = rawVal;
+      }
     }
   }
   return out;
@@ -107,8 +144,10 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
 function isRequestAuthenticated(req: express.Request): boolean {
   const adminToken = getConfiguredAdminToken();
   if (!adminToken) {
-    // When JIMISCOUT_ADMIN_TOKEN is not set in local dev, allow requests while reporting authRequired: false
-    return true;
+    // When JIMISCOUT_ADMIN_TOKEN is not set in local dev, allow requests
+    // while reporting authRequired: false. In production, refuse: a missing
+    // token is a misconfiguration, not an open door.
+    return !isProductionRuntime();
   }
 
   const headerToken =
@@ -117,19 +156,13 @@ function isRequestAuthenticated(req: express.Request): boolean {
       ? req.headers.authorization.slice(7).trim()
       : '');
 
-  if (headerToken && headerToken.length === adminToken.length) {
-    try {
-      if (crypto.timingSafeEqual(Buffer.from(headerToken), Buffer.from(adminToken))) {
-        return true;
-      }
-    } catch {
-      // ignore length mismatch
-    }
+  if (headerToken && safeTimingEqual(headerToken, adminToken)) {
+    return true;
   }
 
   const cookies = parseCookies(req.headers.cookie);
   const expectedCookie = computeSessionCookieValue(adminToken);
-  if (cookies.jimiscout_session && cookies.jimiscout_session === expectedCookie) {
+  if (cookies.jimiscout_session && safeTimingEqual(cookies.jimiscout_session, expectedCookie)) {
     return true;
   }
 
@@ -184,7 +217,7 @@ function verifyWebhookAuth(
       ? req.headers.authorization.slice(7).trim()
       : '');
 
-  if (providedSecret && providedSecret === webhookSecret) {
+  if (providedSecret && safeTimingEqual(providedSecret, webhookSecret)) {
     return next();
   }
 
@@ -197,7 +230,10 @@ function verifyWebhookAuth(
       .update(base)
       .digest('hex');
 
-    if (signature === expectedSig || signature === `sha256=${expectedSig}`) {
+    if (
+      safeTimingEqual(signature, expectedSig) ||
+      safeTimingEqual(signature, `sha256=${expectedSig}`)
+    ) {
       const nonceKey = `${timestampHeader || 'no-ts'}:${expectedSig}`;
       if (processedWebhookNonces.has(nonceKey)) {
         return res.status(409).json({ error: 'Webhook déjà reçu.' });
@@ -277,7 +313,11 @@ export function parseCsvContent(csvText: string): Array<Record<string, string>> 
 app.get('/api/auth/session', (req, res) => {
   const adminToken = getConfiguredAdminToken();
   res.json({
-    authRequired: Boolean(adminToken),
+    // In production auth is required even when no token is configured —
+    // in that case it can never succeed until the token is set, and the
+    // frontend must show the login screen, not pretend no login is needed
+    // while every data request comes back 401.
+    authRequired: Boolean(adminToken) || isProductionRuntime(),
     authenticated: isRequestAuthenticated(req),
   });
 });
@@ -285,24 +325,39 @@ app.get('/api/auth/session', (req, res) => {
 app.post('/api/auth/login', rateLimit(10, 60_000), (req, res) => {
   const adminToken = getConfiguredAdminToken();
   if (!adminToken) {
+    // In production, "login succeeded with no token configured" would hand
+    // out a session cookie to anyone. Refuse instead and say what is missing.
+    if (isProductionRuntime()) {
+      return res.status(503).json({
+        success: false,
+        authenticated: false,
+        authRequired: true,
+        error: 'Accès non configuré : définissez JIMISCOUT_ADMIN_TOKEN sur le serveur.',
+      });
+    }
     return res.json({ success: true, authenticated: true, authRequired: false });
   }
 
   const provided = String(req.body?.token || req.body?.password || '').trim();
-  if (!provided || provided !== adminToken) {
+  if (!provided || !safeTimingEqual(provided, adminToken)) {
     return res.status(401).json({ success: false, error: 'Code d’accès incorrect.' });
   }
 
   const cookieVal = computeSessionCookieValue(adminToken);
+  const secureFlag = isHttpsRequest(req) ? '; Secure' : '';
   res.setHeader(
     'Set-Cookie',
-    `jimiscout_session=${cookieVal}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
+    `jimiscout_session=${cookieVal}; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=${60 * 60 * 24 * 30}`
   );
   return res.json({ success: true, authenticated: true });
 });
 
-app.post('/api/auth/logout', (_req, res) => {
-  res.setHeader('Set-Cookie', 'jimiscout_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+app.post('/api/auth/logout', (req, res) => {
+  const secureFlag = isHttpsRequest(req) ? '; Secure' : '';
+  res.setHeader(
+    'Set-Cookie',
+    `jimiscout_session=; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=0`
+  );
   res.json({ success: true });
 });
 
@@ -365,7 +420,16 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-// Protect all sensitive /api/* routes below (except /api/webhooks/imap which uses verifyWebhookAuth)
+// Protect all sensitive /api/* routes below (except /api/webhooks/imap which uses verifyWebhookAuth).
+// Audit (Dec 2026): every /api/* route registered after this point goes
+// through requireAdminAuth, including /api/simulate-inbound, /api/jimmy/chat,
+// /api/push/subscribe, /api/worker/step, /api/discovery/step and
+// /api/zefix/search. The only exemptions are /api/health (public status
+// only — counts and booleans, no lead/company content, no credentials;
+// the frontend and the Railway healthcheck use it), /api/auth/*, and
+// /api/webhooks/imap (HMAC/secret auth, falling back to admin auth when
+// no WEBHOOK_SECRET is set). The dashboard HTML itself is public; all
+// data behind it requires a session once a token is configured.
 app.use('/api', (req, res, next) => {
   if (safePreview && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     return res.status(409).json({
@@ -398,9 +462,14 @@ app.get('/api/sql-migration', (_req, res) => {
       __dirname,
       'supabase/migrations/20261102000000_audit_repairs_and_crm.sql'
     );
+    const discoveryPath = path.resolve(
+      __dirname,
+      'supabase/migrations/20261102010000_company_discovery.sql'
+    );
     const sqlParts: string[] = [];
     if (fs.existsSync(initPath)) sqlParts.push(fs.readFileSync(initPath, 'utf-8'));
     if (fs.existsSync(repairPath)) sqlParts.push(fs.readFileSync(repairPath, 'utf-8'));
+    if (fs.existsSync(discoveryPath)) sqlParts.push(fs.readFileSync(discoveryPath, 'utf-8'));
     res.json({ sql: sqlParts.join('\n\n') });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to read SQL migration files' });
@@ -1775,8 +1844,14 @@ export async function startServer() {
     }
   }
 
+  if (isProductionRuntime() && !getConfiguredAdminToken()) {
+    console.warn(
+      '[Security] JIMISCOUT_ADMIN_TOKEN is not set — admin API requests are refused in production until it is set in Railway. Set it to a long random token.'
+    );
+  }
+
   // Start background scheduler loop when running as a persistent server process
-  if (!process.env.VERCEL && process.env.JIMISCOUT_DISABLE_DAEMON !== 'true') {
+  if (!process.env.VERCEL && process.env.JIMISCOUT_DISABLE_DAEMON !== 'true' && !safePreview) {
     outboundScheduler.startDaemonLoop(60_000);
     agentOrchestrator.startDaemonLoop(60_000);
     companyDiscoveryService.startDaemonLoop(5 * 60_000);
