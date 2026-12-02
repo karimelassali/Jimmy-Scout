@@ -48,6 +48,27 @@ export function stripUnreplacedPlaceholders(value: string): string {
   return cleaned;
 }
 
+/**
+ * Resolve placeholders in a subject that is being STORED (inbound reply or
+ * a manual reply), not sent. Unlike stripUnreplacedPlaceholders, a
+ * {{company_name}} token is replaced with the matched company name when it
+ * is known — a reply subject of "Re: Reprise de matériel — {{company_name}}"
+ * (from an outbound email sent before the strip guard existed, 13 Nov 2026)
+ * becomes "Re: Reprise de matériel — PraderLosinger SA" instead of losing
+ * the company name entirely. Any other leftover {{...}} token is stripped.
+ */
+export function resolveSubjectPlaceholders(
+  subject: string,
+  companyName?: string | null
+): string {
+  if (!subject || !subject.includes('{{')) return subject;
+  const name = (companyName || '').trim();
+  const resolved = name
+    ? subject.replace(/\{\{\s*company_name\s*\}\}/gi, name)
+    : subject;
+  return stripUnreplacedPlaceholders(resolved);
+}
+
 export class SmtpService {
   private transporter: Transporter | null = null;
 

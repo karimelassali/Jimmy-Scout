@@ -175,7 +175,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({ onNavigate }) => {
             </div>
             <button type="button" onClick={() => onNavigate('control')} className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#FF6B00]">Ouvrir l’accueil <ArrowRight className="h-4 w-4" /></button>
           </div>
-          <Screenshot src="/assets/guide/live/accueil.png" alt="Exemple d'écran Accueil de JimyScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
+          <Screenshot src="/assets/guide/live/accueil.png" alt="Exemple d'écran Accueil de JimiScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
         </div>
         <div className="mt-7 grid gap-3 md:grid-cols-4">
           <div className="rounded-2xl bg-slate-100 p-4"><Bell className="h-5 w-5 text-[#0B2240]" /><div className="mt-2 font-bold text-[#0B2240]">Cloche</div><p className="mt-1 text-sm text-slate-600">Ouvre les alertes et l’activité récente.</p></div>
@@ -187,7 +187,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({ onNavigate }) => {
 
       <section id="dossiers" className="scroll-mt-36 border-t border-slate-200 py-12">
         <div className="grid items-start gap-8 lg:grid-cols-[1.35fr_0.9fr]">
-          <Screenshot src="/assets/guide/live/dossiers.png" alt="Exemple d'écran Dossiers de JimyScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
+          <Screenshot src="/assets/guide/live/dossiers.png" alt="Exemple d'écran Dossiers de JimiScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-purple-700"><Inbox className="h-4 w-4" /> Écran 2</div>
             <h2 className="mt-3 font-heading text-3xl font-bold text-[#0B2240]">Dossiers : étudier les offres</h2>
@@ -224,7 +224,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({ onNavigate }) => {
 
       <section id="regions" className="scroll-mt-36 border-t border-slate-200 py-12">
         <div className="grid items-start gap-8 lg:grid-cols-[1.35fr_0.9fr]">
-          <Screenshot src="/assets/guide/live/regions.png" alt="Exemple d'écran Régions de JimyScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
+          <Screenshot src="/assets/guide/live/regions.png" alt="Exemple d'écran Régions de JimiScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700"><MapPin className="h-4 w-4" /> Écran 4</div>
             <h2 className="mt-3 font-heading text-3xl font-bold text-[#0B2240]">Régions : choisir qui contacter</h2>
@@ -253,13 +253,13 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({ onNavigate }) => {
             </div>
             <button type="button" onClick={() => onNavigate('scanner')} className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#FF6B00]">Ouvrir le scanner <ArrowRight className="h-4 w-4" /></button>
           </div>
-          <Screenshot src="/assets/guide/live/scanner.png" alt="Exemple d'écran Scanner de JimyScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
+          <Screenshot src="/assets/guide/live/scanner.png" alt="Exemple d'écran Scanner de JimiScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
         </div>
       </section>
 
       <section id="reglages" className="scroll-mt-36 border-t border-slate-200 py-12">
         <div className="grid items-start gap-8 lg:grid-cols-[1.35fr_0.9fr]">
-          <Screenshot src="/assets/guide/live/reglages.png" alt="Exemple d'écran Réglages de JimyScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
+          <Screenshot src="/assets/guide/live/reglages.png" alt="Exemple d'écran Réglages de JimiScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#FF6B00]"><Settings2 className="h-4 w-4" /> Écran 6</div>
             <h2 className="mt-3 font-heading text-3xl font-bold text-[#0B2240]">Réglages : décider ce que Jimy peut faire</h2>

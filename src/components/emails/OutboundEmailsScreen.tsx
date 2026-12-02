@@ -428,7 +428,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
     link.setAttribute('href', encodedUri);
     link.setAttribute(
       'download',
-      `JimyScout-Sent-Emails-${new Date().toISOString().slice(0, 10)}.csv`
+      `JimiScout-Sent-Emails-${new Date().toISOString().slice(0, 10)}.csv`
     );
     document.body.appendChild(link);
     link.click();

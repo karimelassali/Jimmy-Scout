@@ -412,6 +412,10 @@ export default function App() {
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!loginToken.trim()) {
+      setLoginError('Veuillez entrer le code d’accès.');
+      return;
+    }
     setLoginError(null);
     setIsLoggingIn(true);
     try {
@@ -653,7 +657,7 @@ export default function App() {
                       isRequired
                       value={loginToken}
                       onChange={setLoginToken}
-                      placeholder="Entrez le code d’accès JimyScout…"
+                      placeholder="Entrez le code d’accès JimiScout…"
                     />
 
                     {loginError && (

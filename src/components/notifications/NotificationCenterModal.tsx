@@ -284,7 +284,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
             onClick={onClearSeenCounters}
           />
 
-          <span className="text-[11px] text-slate-400">Activité de JimyScout</span>
+          <span className="text-[11px] text-slate-400">Activité de JimiScout</span>
         </div>
       </div>
     </Drawer>

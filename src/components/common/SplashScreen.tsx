@@ -15,11 +15,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         isLeaving ? 'pointer-events-none opacity-0 blur-[2px]' : 'opacity-100 blur-0'
       }`}
       role="status"
-      aria-label="Ouverture de JimyScout"
+      aria-label="Ouverture de JimiScout"
     >
       <img
         src="/assets/jimiscout-logo.png"
-        alt="JimyScout"
+        alt="JimiScout"
         className="h-auto w-44 select-none sm:w-52"
         draggable={false}
       />

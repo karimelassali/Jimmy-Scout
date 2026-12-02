@@ -27,7 +27,7 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={handleInstallClick}
-        title="Installer JimyScout sur votre téléphone ou ordinateur"
+        title="Installer JimiScout sur votre téléphone ou ordinateur"
         className="h-9 px-3 rounded-lg border border-slate-200/90 bg-white hover:bg-orange-50/50 hover:border-orange-200 text-[#0B2240] text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-2xs"
       >
         <Download className="w-3.5 h-3.5 text-[#FF6B00]" />
@@ -49,15 +49,15 @@ export const PWAInstallButton: React.FC = () => {
               <div className="flex items-center gap-3.5">
                 <img
                   src="/assets/jimiscout-logo.png"
-                  alt="Icône de JimyScout"
+                  alt="Icône de JimiScout"
                   className="w-14 h-14 rounded-2xl object-contain bg-slate-50 border border-slate-200 p-1.5 shrink-0"
                 />
                 <div>
                   <h3 className="font-heading font-bold text-lg text-[#0B2240]">
-                    Installer l’application JimyScout
+                    Installer l’application JimiScout
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Ajoutez JimyScout à votre écran d’accueil pour l’ouvrir rapidement.
+                    Ajoutez JimiScout à votre écran d’accueil pour l’ouvrir rapidement.
                   </p>
                 </div>
               </div>
@@ -78,7 +78,7 @@ export const PWAInstallButton: React.FC = () => {
                     <span>Prêt à installer</span>
                   </div>
                   <p>
-                    Cliquez ci-dessous pour installer JimyScout avec son icône.
+                    Cliquez ci-dessous pour installer JimiScout avec son icône.
                   </p>
                 </div>
                 <button
@@ -90,7 +90,7 @@ export const PWAInstallButton: React.FC = () => {
                   className="w-full h-11 rounded-full bg-[#FF6B00] hover:bg-[#E05E00] text-white font-heading font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
                 >
                   <Download className="w-4 h-4" />
-                  <span>Installer JimyScout</span>
+                  <span>Installer JimiScout</span>
                 </button>
               </div>
             ) : (

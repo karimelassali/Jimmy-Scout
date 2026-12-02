@@ -1,6 +1,6 @@
 import { AgentAction, SwissLanguage } from '@/packages/types/src/database.ts';
 import { supabaseDataService } from './supabase.service.ts';
-import { smtpService } from './smtp.service.ts';
+import { smtpService, stripUnreplacedPlaceholders } from './smtp.service.ts';
 import { telegramService } from './telegram.service.ts';
 import { hasPlaceholderSender } from './outbound-scheduler.service.ts';
 import { isSwissBusinessHours } from '../scheduler.ts';
@@ -105,9 +105,17 @@ export class AgentOrchestratorService {
       return;
     }
     const language = (action.payload.language || 'fr') as SwissLanguage;
-    const copy = action.type === 'qualification_reply'
+    const rawCopy = action.type === 'qualification_reply'
       ? { subject: String(action.payload.subject || ''), body: String(action.payload.body || '') }
       : followUpCopy(language, action.type === 'follow_up_final', String(action.payload.companyName || ''));
+    // Strip before storing as well as sending: sendMail strips the sent
+    // copy, but the stored log used to keep the raw subject — a
+    // {{company_name}} in a qualification subject would show up in
+    // Courriels even though the seller never received it.
+    const copy = {
+      subject: stripUnreplacedPlaceholders(rawCopy.subject),
+      body: stripUnreplacedPlaceholders(rawCopy.body),
+    };
     const result = await smtpService.sendMail({
       to: action.recipient_email, subject: copy.subject, text: copy.body,
       fromName: `${settings.sender_name} - JIMY EXPORT`, replyTo: settings.sender_email,

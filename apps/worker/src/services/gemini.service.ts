@@ -101,6 +101,19 @@ export function getConfiguredModels(): string[] {
   return defaults;
 }
 
+/**
+ * True when a Gemini call failed because the model name does not exist
+ * (deprecated / mistyped model). Retrying the same model can never succeed
+ * — that is what the Nov 2026 fallback storm was: gemini-2.5-flash had
+ * been deprecated, every attempt 404'd, and all 6 attempts (3 models × 2)
+ * were wasted before the reply fell back to AI_UNAVAILABLE_SUMMARY.
+ * Callers must skip straight to the next model on this error.
+ */
+export function isModelNotFoundError(err: any): boolean {
+  const msg = String(err?.message || err || '');
+  return /not found|404|is not a valid model|Publisher Model/i.test(msg);
+}
+
 async function withTimeout<T>(promise: Promise<T>, ms = 20000): Promise<T> {
   let timer: NodeJS.Timeout | null = null;
   const timeoutPromise = new Promise<never>((_, reject) => {
@@ -323,7 +336,11 @@ export class GeminiTriageService {
     let lastError: any = null;
     for (const model of modelsToTry) {
       try {
-        const response = await withTimeout(getAiClient().models.generateContent({ model, contents: `You are Jimmy, a concise helpful Swiss machinery procurement copilot. Context: ${context}\nUser: ${message}\nReply in French. Append one of these exact navigation tokens ONLY if the user explicitly asks to open, show or go to a page (for example "ouvre les dossiers" or "montre-moi les courriels"). Otherwise append no token: [NAV:control], [NAV:leads], [NAV:emails], [NAV:targets], [NAV:persona].`, config: { systemInstruction: 'Never claim you sent email or changed settings. Those actions require confirmation.' } }), 20_000);
+        // 15s, not 20s: chat is free-form and fast when the model is
+        // healthy. The live UI chat took ~45s because two 20s timeouts
+        // stacked before the third model answered; a hung model must fail
+        // over sooner. Structured triage below keeps its 20s budget.
+        const response = await withTimeout(getAiClient().models.generateContent({ model, contents: `You are Jimmy, a concise helpful Swiss machinery procurement copilot. Context: ${context}\nUser: ${message}\nReply in French. Append one of these exact navigation tokens ONLY if the user explicitly asks to open, show or go to a page (for example "ouvre les dossiers" or "montre-moi les courriels"). Otherwise append no token: [NAV:control], [NAV:leads], [NAV:emails], [NAV:targets], [NAV:persona].`, config: { systemInstruction: 'Never claim you sent email or changed settings. Those actions require confirmation.' } }), 15_000);
         const raw = response.text || 'Je n’ai pas pu préparer une réponse.';
         const match = raw.match(/\[NAV:(control|leads|emails|targets|persona)\]/);
         return { reply: raw.replace(/\s*\[NAV:[^\]]+\]/g, '').trim(), navigate: match?.[1] };
@@ -487,6 +504,9 @@ Classification Rules:
               safeBody
             );
           }
+          // A model that does not exist will not exist on the next attempt
+          // either — skip the retry and move straight to the next model.
+          if (isModelNotFoundError(err)) break;
           if (attempt < 2) {
             await new Promise((r) => setTimeout(r, 900));
           }
@@ -695,6 +715,7 @@ Rules:
             `[Gemini Vision] Card scan attempt ${attempt} on ${model} failed:`,
             err?.message || err
           );
+          if (isModelNotFoundError(err)) break;
           if (attempt < 2) {
             await new Promise((r) => setTimeout(r, 900));
           }
