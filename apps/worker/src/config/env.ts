@@ -50,6 +50,17 @@ export const config = {
     username: process.env.ZEFIX_USERNAME || '',
     password: process.env.ZEFIX_PASSWORD || '',
   },
+  // Resend (HTTPS API) is the primary mail path: Railway blocks outbound
+  // SMTP (ports 465/587 time out from the Railway network, verified 2 Dec
+  // 2026), so SMTP alone can never deliver from production. When
+  // EMAIL_PROVIDER=resend and RESEND_API_KEY is set, mail goes through the
+  // Resend API and SMTP is only a fallback.
+  resend: {
+    provider: (process.env.EMAIL_PROVIDER || '').trim().toLowerCase(),
+    apiKey: process.env.RESEND_API_KEY || '',
+    fromEmail: process.env.RESEND_FROM_EMAIL || 'info@jimyexport.ch',
+    replyTo: process.env.RESEND_REPLY_TO || process.env.RESEND_FROM_EMAIL || 'info@jimyexport.ch',
+  },
   telegram: {
     botToken: process.env.TELEGRAM_BOT_TOKEN || '',
     chatId: process.env.TELEGRAM_CLIENT_CHAT_ID || '',
