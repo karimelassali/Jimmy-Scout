@@ -13,12 +13,14 @@ import {
 import { generateDeTemplate } from './apps/worker/src/templates/de.template.ts';
 import { generateFrTemplate } from './apps/worker/src/templates/fr.template.ts';
 import { generateItTemplate } from './apps/worker/src/templates/it.template.ts';
-import { smtpService, stripUnreplacedPlaceholders } from './apps/worker/src/services/smtp.service.ts';
+import { smtpService, stripUnreplacedPlaceholders, resolveSubjectPlaceholders } from './apps/worker/src/services/smtp.service.ts';
 import { imapService } from './apps/worker/src/services/imap.service.ts';
 import { telegramService } from './apps/worker/src/services/telegram.service.ts';
 import {
   geminiService,
   resolveChatFallbackNavigate,
+  AI_UNAVAILABLE_SUMMARY,
+  personalizeUnavailableSummary,
 } from './apps/worker/src/services/gemini.service.ts';
 import { supabaseDataService } from './apps/worker/src/services/supabase.service.ts';
 import { inboundService } from './apps/worker/src/services/inbound.service.ts';
@@ -632,6 +634,63 @@ app.post('/api/leads/:id/intelligence/refresh', async (req, res) => {
   }
 });
 
+// Re-run Gemini triage on ONE lead whose analysis fell back to the
+// "analyse IA temporairement indisponible" summary (leads enriched before
+// the Gemini model-chain fix, Nov 2026). The intelligence/refresh route
+// above only re-runs deal enrichment — it never touches ai_summary, so a
+// stuck lead could never recover. Sends no email and schedules nothing.
+// When Gemini is still unavailable the stored analysis is left untouched
+// and the call answers 503, so the UI can say so instead of silently
+// overwriting a real summary with the fallback.
+app.post('/api/leads/:id/reanalyse', rateLimit(10, 60_000), async (req, res) => {
+  try {
+    const lead = (await supabaseDataService.getLeads(true)).find((item) => item.id === req.params.id);
+    if (!lead) return res.status(404).json({ error: 'Dossier introuvable.' });
+    const analysis = await geminiService.analyzeReply(
+      lead.raw_subject || '',
+      lead.latest_reply_text || lead.raw_body,
+      lead.sender_email
+    );
+    if (analysis.french_summary === AI_UNAVAILABLE_SUMMARY) {
+      return res.status(503).json({
+        success: false,
+        error: 'Analyse IA toujours indisponible — réessayez plus tard.',
+      });
+    }
+    const isReviewInbox =
+      analysis.intent !== 'HOT_LEAD' ||
+      Boolean(analysis.needs_review) ||
+      (analysis.machinery_detected || []).length === 0;
+    const updated = await supabaseDataService.updateLead(lead.id, {
+      intent: analysis.intent,
+      machinery_detected: analysis.machinery_detected || [],
+      contact_name: analysis.contact_name || lead.contact_name,
+      contact_phone: analysis.contact_phone || lead.contact_phone,
+      ai_summary: personalizeUnavailableSummary(
+        analysis.french_summary,
+        analysis.contact_name || lead.company_name,
+        lead.company_name
+      ),
+      match_score:
+        analysis.equipment_fit_score ?? Math.round((analysis.confidence || 0.9) * 100),
+      classification_confidence: analysis.confidence,
+      equipment_fit_score: analysis.equipment_fit_score,
+      needs_review: Boolean(analysis.needs_review),
+      is_review_inbox: isReviewInbox,
+    });
+    // A confirmed offer gets the same deal enrichment as a fresh inbound
+    // HOT_LEAD; a review-inbox reply keeps its triage-only update.
+    if (!isReviewInbox && updated) {
+      const enriched = await dealIntelligenceService.enrichLead(updated);
+      await supabaseDataService.updateLead(lead.id, enriched);
+      return res.json({ success: true, lead: enriched });
+    }
+    res.json({ success: true, lead: updated });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Analyse impossible.' });
+  }
+});
+
 app.get('/api/agent-actions', async (_req, res) => {
   try { res.json(await supabaseDataService.getAgentActions()); }
   catch (err: any) { res.status(500).json({ error: err?.message }); }
@@ -792,10 +851,16 @@ app.post('/api/leads/:id/reply', rateLimit(15, 60_000), async (req, res) => {
     }
 
     const settings = await supabaseDataService.getSettings();
+    // Strip here too, not only inside sendMail: the stored reply history
+    // and outbound log must match what was actually sent. A subject typed
+    // by hand with a {{company_name}} token used to be stored verbatim
+    // while the sent copy was stripped, so Dossiers showed the placeholder.
+    const cleanSubject = resolveSubjectPlaceholders(String(subject).trim(), lead.company_name);
+    const cleanBody = stripUnreplacedPlaceholders(String(body).trim());
     const sendResult = await smtpService.sendMail({
       to: lead.sender_email,
-      subject: String(subject).trim(),
-      text: String(body).trim(),
+      subject: cleanSubject,
+      text: cleanBody,
       fromName: `${settings.sender_name} - JIMY EXPORT`,
       replyTo: settings.sender_email,
     });
@@ -816,8 +881,8 @@ app.post('/api/leads/:id/reply', rateLimit(15, 60_000), async (req, res) => {
         {
           id: `rep-${Date.now()}`,
           sent_at: nowIso,
-          subject: String(subject).trim(),
-          body: String(body).trim(),
+          subject: cleanSubject,
+          body: cleanBody,
           message_id: sendResult.messageId || null,
         },
       ],
@@ -827,9 +892,9 @@ app.post('/api/leads/:id/reply', rateLimit(15, 60_000), async (req, res) => {
     await supabaseDataService.addOutboundLog({
       company_id: lead.company_id || 'manual-reply',
       language: lang,
-      subject: String(subject).trim(),
-      body_snippet: String(body).trim().substring(0, 180),
-      full_body: String(body).trim(),
+      subject: cleanSubject,
+      body_snippet: cleanBody.substring(0, 180),
+      full_body: cleanBody,
       recipient_email: lead.sender_email,
       company_name: lead.company_name || lead.sender_email,
       canton: lead.canton || 'CH',
@@ -1622,7 +1687,7 @@ app.post('/api/jimmy/chat', rateLimit(30, 60_000), async (req, res) => {
   const message = String(req.body?.message || '').trim();
   if (!message) return res.status(400).json({ error: 'Message requis.' });
   const [settings, leads, companies, logs] = await Promise.all([supabaseDataService.getSettings(), supabaseDataService.getLeads(), supabaseDataService.getCompanies(), supabaseDataService.getOutboundLogs()]);
-  const context = `JimyScout: ${leads.length} dossiers, ${companies.length} sociétés, ${logs.length} emails. Agent ${settings.is_active ? 'actif':'en pause'}.`;
+  const context = `JimiScout: ${leads.length} dossiers, ${companies.length} sociétés, ${logs.length} emails. Agent ${settings.is_active ? 'actif':'en pause'}.`;
   try {
     const answer = await geminiService.chat(message, context);
     res.json(answer);

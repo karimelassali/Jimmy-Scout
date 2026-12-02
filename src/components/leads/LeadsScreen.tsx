@@ -6,6 +6,7 @@ import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { InboundLead, CallLogEntry } from '@/packages/types/src/lead.ts';
 import { Company, DealStatus } from '@/packages/types/src/database.ts';
 import { parsePriceString, convertToChf } from '@/packages/types/src/swiss.ts';
+import { sanitizeDisplaySubject, isAiUnavailableSummary } from '@/src/utils/sanitize.ts';
 import {
   Search,
   PhoneCall,
@@ -159,6 +160,29 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
   const [replyBody, setReplyBody] = useState('');
   const [isSendingReply, setIsSendingReply] = useState(false);
 
+  // Re-analyse one lead whose AI summary fell back to "analyse IA
+  // temporairement indisponible" (E2E issue 2). One POST, no email sent.
+  const [isReanalysing, setIsReanalysing] = useState(false);
+  const handleReanalyseLead = async (lead: InboundLead) => {
+    if (isReanalysing) return;
+    setIsReanalysing(true);
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/reanalyse`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Analyse IA toujours indisponible', true);
+      } else {
+        setSelectedModalLead(data.lead);
+        await onRefreshLeads();
+        showToast('Analyse IA mise à jour.');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Analyse impossible', true);
+    } finally {
+      setIsReanalysing(false);
+    }
+  };
+
   const [leadToDelete, setLeadToDelete] = useState<InboundLead | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
@@ -217,10 +241,14 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
     setCrmActualBuyChf(
       lead.actual_purchase_value_chf != null ? String(lead.actual_purchase_value_chf) : ''
     );
+    // Sanitize the stored subject before prefilling the reply: a dossier
+    // whose subject still holds a literal {{company_name}} (stored before
+    // the server-side guard) must not seed the next outgoing reply with it.
+    const cleanSubject = sanitizeDisplaySubject(lead.raw_subject, lead.company_name);
     setReplySubject(
-      lead.raw_subject?.toLowerCase().startsWith('re:')
-        ? lead.raw_subject
-        : `Re: ${lead.raw_subject || 'Offre de machines de chantier'}`
+      cleanSubject.toLowerCase().startsWith('re:')
+        ? cleanSubject
+        : `Re: ${cleanSubject || 'Offre de machines de chantier'}`
     );
     setReplyBody(
       `Bonjour ${lead.contact_name || ''},\n\nMerci pour votre retour concernant ${
@@ -708,7 +736,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                       <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Réponse à vérifier</span>
                       <span className="text-xs text-slate-500 tabular-nums">{formatRelativeTimeFr(lead.received_at)}</span>
                     </div>
-                    <p className="mt-2 text-sm font-medium text-slate-700">{lead.raw_subject || 'Réponse reçue'}</p>
+                    <p className="mt-2 text-sm font-medium text-slate-700">{sanitizeDisplaySubject(lead.raw_subject, lead.company_name) || 'Réponse reçue'}</p>
                     <p className="mt-1 line-clamp-2 max-w-3xl text-sm leading-6 text-slate-600">
                       {cleanQuotedEmailBody(lead.latest_reply_text || lead.raw_body || lead.ai_summary) || 'Aperçu indisponible'}
                     </p>
@@ -862,6 +890,17 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                   <p className="text-sm text-[#0B2240] leading-relaxed">
                     {cleanQuotedEmailBody(lead.ai_summary || lead.raw_body)}
                   </p>
+                  {isAiUnavailableSummary(lead.ai_summary) && (
+                    <button
+                      type="button"
+                      onClick={() => handleReanalyseLead(lead)}
+                      disabled={isReanalysing}
+                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-[#0B2240] hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-[#FF6B00]" />
+                      {isReanalysing ? 'Analyse en cours…' : 'Réanalyser avec l’IA'}
+                    </button>
+                  )}
                 </div>
 
                 {typeof lead.deal_score === 'number' && (
@@ -1013,7 +1052,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 </div>
                 <h3 className="mt-1 font-heading text-lg font-medium text-[#0B2240]">
                   {selectedModalLead.machinery_detected[0]?.make_model ||
-                    selectedModalLead.raw_subject ||
+                    sanitizeDisplaySubject(selectedModalLead.raw_subject, selectedModalLead.company_name) ||
                     'Offre d’une société'}
                 </h3>
               </div>
@@ -1337,7 +1376,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                         className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1"
                       >
                         <div className="flex items-center justify-between text-[11px] text-slate-500">
-                          <strong className="text-[#0B2240]">{rep.subject}</strong>
+                          <strong className="text-[#0B2240]">{sanitizeDisplaySubject(rep.subject, selectedModalLead.company_name)}</strong>
                           <span>{new Date(rep.sent_at || rep.created_at || Date.now()).toLocaleString()}</span>
                         </div>
                         <p className="text-slate-700 whitespace-pre-wrap">{cleanQuotedEmailBody(rep.body)}</p>

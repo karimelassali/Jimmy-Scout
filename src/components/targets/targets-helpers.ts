@@ -34,6 +34,10 @@ export function getCompanyStatus(company: Company): CompanyStatus {
  */
 export const VERIFIED_CITY_BY_NAME: Record<string, string> = {
   'Käppeli Bau AG': 'Sargans',
+  // Walo Bertschinger AG: legal seat Dietikon (ZH), verified via walo.ch /
+  // UID register, 2 Dec 2026. The seed carries no city column, so without
+  // this the company renders as the generic "Canton ZH" fallback.
+  'Walo Bertschinger AG': 'Dietikon',
 };
 
 /**

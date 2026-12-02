@@ -303,11 +303,15 @@ export class OutboundSchedulerService {
 
       if (!sendResult.success) {
         const failStatus = sendResult.deliveryStatus || 'failed';
+        // Keep the original body_snippet: it is the record of what was
+        // attempted. The error belongs in error_message only — overwriting
+        // the snippet with "SMTP Error: ..." destroyed the only trace of
+        // the failed email's content (that is how the 13 Nov failure lost
+        // its context in Courriels).
         const updatedFailedLog = await supabaseDataService.updateOutboundLogStatus(
           pendingLog.id,
           {
             delivery_status: failStatus,
-            body_snippet: `SMTP Error: ${sendResult.error}`,
             error_message: sendResult.error || 'SMTP send failed',
           }
         );

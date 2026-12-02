@@ -369,7 +369,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', 'JimyScout-Swiss-Deals.csv');
+    link.setAttribute('download', 'JimiScout-Swiss-Deals.csv');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

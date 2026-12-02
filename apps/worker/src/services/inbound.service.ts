@@ -1,5 +1,6 @@
 import { supabaseDataService } from './supabase.service.ts';
 import { geminiService, personalizeUnavailableSummary } from './gemini.service.ts';
+import { resolveSubjectPlaceholders } from './smtp.service.ts';
 import { telegramService } from './telegram.service.ts';
 import { computeDurableMessageKey, extractLatestReplyText } from './imap.service.ts';
 import { InboundLead } from '@/packages/types/src/lead.ts';
@@ -222,9 +223,20 @@ export class InboundProcessingService {
         canton = inferCantonFromText(`${rawSubject} ${latestReplyText}`, 'CH');
       }
 
+      // 5. A reply to an outbound email sent before the placeholder strip
+      // guard existed (13 Nov 2026) can carry "Re: ... — {{company_name}}"
+      // back in. Resolve it now, with the matched company name, so the
+      // stored dossier subject never contains a literal {{...}} token.
+      // (The dedup messageKey above still uses the raw subject, so a
+      // re-processed copy of the same message is still recognised.)
+      const cleanSubject = resolveSubjectPlaceholders(
+        rawSubject,
+        matchedCompany?.name || companyName
+      );
+
       // 5. Analyze latest reply text with Gemini (with untrusted data boundaries & runtime validation)
       const rawAnalysis = await geminiService.analyzeReply(
-        rawSubject,
+        cleanSubject,
         latestReplyText || rawBody,
         senderEmail
       );
@@ -313,7 +325,7 @@ export class InboundProcessingService {
         company_name: companyName,
         canton,
         sender_email: senderEmail,
-        raw_subject: rawSubject,
+        raw_subject: cleanSubject,
         raw_body: rawBody,
         latest_reply_text: latestReplyText,
         intent: analysis.intent,

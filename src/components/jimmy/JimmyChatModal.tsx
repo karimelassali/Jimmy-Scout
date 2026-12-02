@@ -59,11 +59,17 @@ export function JimmyChatModal({
     setPendingNavigate(null);
     setMessages((p) => [...p, { role: 'user', text: input }]);
     setLoading(true);
+    // The server fails over across 3 models (up to ~45s worst case when
+    // two of them hang). Never spin forever: abort after 60s so the user
+    // gets an answer instead of an endless "Jimmy vérifie le terrain…".
+    const controller = new AbortController();
+    const abortTimer = window.setTimeout(() => controller.abort(), 60_000);
     try {
       const r = await fetch('/api/jimmy/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: input }),
+        signal: controller.signal,
       });
       const d = await r.json();
       // Show the reply in place. Do NOT call onNavigate here: the parent
@@ -76,12 +82,19 @@ export function JimmyChatModal({
         ...p,
         { role: 'jimmy', text: d.reply || d.error || 'Je n’ai pas pu terminer cette action.' },
       ]);
-    } catch {
+    } catch (err: any) {
       setMessages((p) => [
         ...p,
-        { role: 'jimmy', text: 'Je ne peux pas joindre mon poste de contrôle pour le moment.' },
+        {
+          role: 'jimmy',
+          text:
+            err?.name === 'AbortError'
+              ? 'La réponse a pris trop de temps — réessayez, je répondrai plus vite.'
+              : 'Je ne peux pas joindre mon poste de contrôle pour le moment.',
+        },
       ]);
     } finally {
+      window.clearTimeout(abortTimer);
       setLoading(false);
     }
   };
