@@ -257,3 +257,84 @@ test('7. Walo shows Dietikon (verified legal seat), Käppeli shows Sargans', () 
     'a company with no stored city still falls back to its canton, never a guessed city'
   );
 });
+
+// --- Issue 8 (found live 2 Dec): re-analysis result must survive the next read ---
+// Root cause: getLeads let the SQL row win the merge, but updateLead only
+// wrote lead_status back to SQL — so a fresh ai_summary in the state file
+// was clobbered by the stale fallback summary stored in SQL.
+
+test('8. mergeSqlLead prefers the fresh local ai_summary and subject over a stale SQL row', async () => {
+  const { mergeSqlLead } = await import('../apps/worker/src/services/supabase.service.ts');
+  const local: any = {
+    id: 'lead-1',
+    company_name: 'Test Bau AG',
+    canton: 'BE',
+    sender_email: 'a@test.ch',
+    raw_subject: 'Re: Reprise de matériel — Test Bau AG',
+    raw_body: 'Yes we have a machine',
+    ai_summary: "Le vendeur dispose d'une grosse machine à Berne au prix de 7000 euros.",
+    intent: 'HOT_LEAD',
+    match_score: 50,
+    needs_review: true,
+    received_at: '2026-12-02T00:00:00.000Z',
+  };
+  const staleRow: any = {
+    id: 'lead-1',
+    company_name: 'Test Bau AG',
+    canton: 'BE',
+    sender_email: 'a@test.ch',
+    raw_subject: 'Re: Reprise de matériel — {{company_name}}',
+    raw_body: 'Yes we have a machine',
+    ai_summary: AI_UNAVAILABLE_SUMMARY,
+    intent: 'HOT_LEAD',
+    match_score: 85,
+    needs_review: false,
+    received_at: '2026-12-02T00:00:00.000Z',
+  };
+  const merged = mergeSqlLead(local, staleRow);
+  assert.strictEqual(
+    merged.ai_summary,
+    local.ai_summary,
+    'a fresh local summary must not be clobbered by the stale SQL fallback summary'
+  );
+  assert.strictEqual(
+    merged.raw_subject,
+    local.raw_subject,
+    'a cleaned local subject must not be clobbered by the stale SQL subject'
+  );
+  assert.strictEqual(merged.match_score, 50, 're-analysis scores must survive the merge');
+  assert.strictEqual(merged.needs_review, true);
+  // And the other way round: when local has nothing, SQL still fills in.
+  const mergedNoLocal = mergeSqlLead(undefined, staleRow);
+  assert.strictEqual(mergedNoLocal.ai_summary, AI_UNAVAILABLE_SUMMARY);
+  assert.ok(String(mergedNoLocal.raw_subject).includes('{{company_name}}'));
+});
+
+test('8b. updateLead persists a new ai_summary so a later getLeads still shows it', async () => {
+  const lead = await supabaseDataService.createLead({
+    company_id: null,
+    company_name: 'Persist Bau AG',
+    canton: 'BE',
+    sender_email: 'persist@test.ch',
+    raw_subject: 'Re: machine',
+    raw_body: 'We have a machine for sale',
+    latest_reply_text: 'We have a machine for sale',
+    intent: 'HOT_LEAD',
+    machinery_detected: [],
+    contact_name: null,
+    contact_phone: null,
+    lead_status: 'new',
+    ai_summary: AI_UNAVAILABLE_SUMMARY,
+    match_score: 85,
+    classification_confidence: 0.9,
+    equipment_fit_score: 85,
+    needs_review: true,
+    message_id: '<persist-1@test.ch>',
+    in_reply_to: null,
+    references: [],
+  } as any);
+  const fresh = "Le vendeur propose une machine à Berne au prix de 7000 euros.";
+  await supabaseDataService.updateLead(lead.id, { ai_summary: fresh } as any);
+  const stored = (await supabaseDataService.getLeads()).find((l) => l.id === lead.id);
+  assert.strictEqual(stored?.ai_summary, fresh, 'an updated summary must survive a fresh read');
+});

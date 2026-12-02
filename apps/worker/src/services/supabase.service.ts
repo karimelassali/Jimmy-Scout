@@ -48,6 +48,82 @@ export function isNotFoundStorageError(error: unknown): boolean {
   );
 }
 
+/**
+ * Merge one `inbound_leads` SQL row with the local state-file copy of the
+ * same lead. Found live 2 Dec 2026: the old merge let the SQL row win, but
+ * `updateLead` only ever wrote `lead_status` back to SQL — so a re-analysis
+ * that produced a real `ai_summary` in the state file was silently clobbered
+ * on the next read by the stale fallback summary stored in SQL, and the
+ * "Réanalyser" button looked like it did nothing.
+ *
+ * Rule: for every field `updateLead` can change, the local copy is fresher
+ * than the SQL row (they start equal at `createLead`, and only the local
+ * copy is updated afterwards), so a non-empty local value wins. SQL only
+ * wins for fields the local copy does not have (older rows, NULL columns).
+ */
+export function mergeSqlLead(
+  local: InboundLead | undefined,
+  row: Record<string, any>
+): InboundLead {
+  return {
+    ...local,
+    ...row,
+    id: row.id ?? local?.id ?? '',
+    sender_email: row.sender_email ?? local?.sender_email ?? '',
+    received_at: row.received_at ?? local?.received_at ?? '',
+    lead_status: row.lead_status ?? local?.lead_status ?? 'new',
+    company_name:
+      row.company_name ||
+      local?.company_name ||
+      row.companies?.name ||
+      row.sender_email,
+    canton: row.canton || local?.canton || row.companies?.canton || 'CH',
+    // Fields updateLead can change: local wins when it has a value.
+    ai_summary: local?.ai_summary || row.ai_summary || null,
+    intent: local?.intent || row.intent || 'HOT_LEAD',
+    raw_subject: local?.raw_subject || row.raw_subject || null,
+    raw_body: local?.raw_body || row.raw_body || '',
+    machinery_detected:
+      local?.machinery_detected?.length
+        ? local.machinery_detected
+        : row.machinery_detected || [],
+    contact_name: local?.contact_name || row.contact_name || null,
+    contact_phone: local?.contact_phone || row.contact_phone || null,
+    // Older rows predate some columns (latest_reply_text was not inserted
+    // until Nov 2026), so a NULL/empty SQL value must not clobber the good
+    // local one — otherwise "À vérifier" previews fall back to the full
+    // raw_body with its quoted history.
+    latest_reply_text:
+      row.latest_reply_text || local?.latest_reply_text || null,
+    message_id: row.message_id ?? local?.message_id ?? null,
+    // These are also written by updateLead (re-analyse sets match_score,
+    // confidence, fit score and needs_review), so the local copy is fresher.
+    match_score: local?.match_score ?? row.match_score ?? 85,
+    classification_confidence:
+      local?.classification_confidence ?? row.classification_confidence ?? 0.9,
+    equipment_fit_score:
+      local?.equipment_fit_score ?? row.equipment_fit_score ?? row.match_score ?? 85,
+    needs_review: local?.needs_review ?? row.needs_review ?? false,
+    next_action: row.next_action ?? local?.next_action ?? null,
+    next_action_due_at: row.next_action_due_at ?? local?.next_action_due_at ?? null,
+    inspection_date: row.inspection_date ?? local?.inspection_date ?? null,
+    inspection_location: row.inspection_location ?? local?.inspection_location ?? null,
+    inspection_notes: row.inspection_notes ?? local?.inspection_notes ?? null,
+    pass_reason: row.pass_reason ?? local?.pass_reason ?? null,
+    notes: row.notes ?? local?.notes ?? null,
+    purchase_price_chf: row.purchase_price_chf ?? local?.purchase_price_chf ?? null,
+    transport_cost_chf: row.transport_cost_chf ?? local?.transport_cost_chf ?? null,
+    estimated_resale_chf:
+      row.estimated_resale_chf ?? local?.estimated_resale_chf ?? null,
+    call_history: Array.isArray(row.call_history)
+      ? row.call_history
+      : local?.call_history || [],
+    reply_history: Array.isArray(row.reply_history)
+      ? row.reply_history
+      : local?.reply_history || [],
+  };
+}
+
 export interface ProcessedMessageRecord {
   message_key: string;
   sender_email: string;
@@ -1339,48 +1415,7 @@ export class SupabaseDataService {
       if (!error && data) {
         for (const row of data as any[]) {
           const local = stateById.get(row.id);
-          const merged: InboundLead = {
-            ...local,
-            ...row,
-            company_name:
-              row.company_name ||
-              local?.company_name ||
-              row.companies?.name ||
-              row.sender_email,
-            canton: row.canton || local?.canton || row.companies?.canton || 'CH',
-            // The SQL row wins the merge, but older rows predate some
-            // columns (latest_reply_text was not inserted until Nov 2026),
-            // so a NULL/empty SQL value must not clobber the good local one
-            // — otherwise "À vérifier" previews fall back to the full
-            // raw_body with its quoted history.
-            latest_reply_text:
-              row.latest_reply_text || local?.latest_reply_text || null,
-            message_id: row.message_id ?? local?.message_id ?? null,
-            match_score: row.match_score ?? local?.match_score ?? 85,
-            classification_confidence:
-              row.classification_confidence ?? local?.classification_confidence ?? 0.9,
-            equipment_fit_score:
-              row.equipment_fit_score ?? local?.equipment_fit_score ?? row.match_score ?? 85,
-            needs_review: row.needs_review ?? local?.needs_review ?? false,
-            next_action: row.next_action ?? local?.next_action ?? null,
-            next_action_due_at: row.next_action_due_at ?? local?.next_action_due_at ?? null,
-            inspection_date: row.inspection_date ?? local?.inspection_date ?? null,
-            inspection_location: row.inspection_location ?? local?.inspection_location ?? null,
-            inspection_notes: row.inspection_notes ?? local?.inspection_notes ?? null,
-            pass_reason: row.pass_reason ?? local?.pass_reason ?? null,
-            notes: row.notes ?? local?.notes ?? null,
-            purchase_price_chf: row.purchase_price_chf ?? local?.purchase_price_chf ?? null,
-            transport_cost_chf: row.transport_cost_chf ?? local?.transport_cost_chf ?? null,
-            estimated_resale_chf:
-              row.estimated_resale_chf ?? local?.estimated_resale_chf ?? null,
-            call_history: Array.isArray(row.call_history)
-              ? row.call_history
-              : local?.call_history || [],
-            reply_history: Array.isArray(row.reply_history)
-              ? row.reply_history
-              : local?.reply_history || [],
-          };
-          mergedById.set(merged.id, merged);
+          mergedById.set(row.id, mergeSqlLead(local, row));
         }
       }
     }
@@ -1508,11 +1543,44 @@ export class SupabaseDataService {
       id: target.id,
     };
 
-    if (this.client && (await this.isSqlReady()) && patch.lead_status) {
-      await this.client
-        .from('inbound_leads')
-        .update({ lead_status: patch.lead_status })
-        .eq('id', id);
+    if (this.client && (await this.isSqlReady())) {
+      // Persist every patched column to SQL, not just lead_status. Before
+      // this fix only lead_status was written back, so a re-analysis that
+      // updated ai_summary/intent/scores in the state file was lost on the
+      // next read (the stale SQL row won the merge in getLeads).
+      const sqlColumns = [
+        'lead_status',
+        'ai_summary',
+        'intent',
+        'match_score',
+        'classification_confidence',
+        'equipment_fit_score',
+        'needs_review',
+        'contact_name',
+        'contact_phone',
+        'machinery_detected',
+        'raw_subject',
+        'latest_reply_text',
+      ] as const;
+      const dbPatch: Record<string, any> = {};
+      for (const key of sqlColumns) {
+        if (key in patch && (patch as any)[key] !== undefined) {
+          dbPatch[key] = (patch as any)[key];
+        }
+      }
+      if (Object.keys(dbPatch).length > 0) {
+        try {
+          const { error } = await this.client
+            .from('inbound_leads')
+            .update(dbPatch)
+            .eq('id', id);
+          if (error) {
+            console.warn('[Supabase] SQL updateLead warning:', error.message);
+          }
+        } catch (err: any) {
+          console.warn('[Supabase] SQL updateLead warning:', err?.message || err);
+        }
+      }
     }
 
     const idx = state.leads.findIndex((l) => l.id === id);
