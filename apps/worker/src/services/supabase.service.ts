@@ -593,7 +593,7 @@ export class SupabaseDataService {
       const sqlPayload: Record<string, unknown> = {
         id: updated.id,
         is_active: updated.is_active,
-        daily_limit: Math.max(10, Math.min(50, updated.daily_limit)),
+        daily_limit: Math.max(5, Math.min(100, updated.daily_limit)),
         selected_cantons: updated.selected_cantons,
         sender_name: updated.sender_name,
         sender_email: updated.sender_email,

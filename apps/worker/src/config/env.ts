@@ -16,16 +16,9 @@ const smtpSecure =
 const rawSmtpPass = process.env.SMTP_PASS?.trim() || '';
 const rawImapPass = process.env.IMAP_PASS?.trim() || '';
 
-// Prefer IMAP_PASS when SMTP_PASS is missing or holds a stale placeholder
-const activeSmtpPass =
-  rawSmtpPass && rawSmtpPass !== 'Thisforinfomaniak@1'
-    ? rawSmtpPass
-    : rawImapPass;
-
-const activeImapPass =
-  rawImapPass && rawImapPass !== 'Thisforinfomaniak@1'
-    ? rawImapPass
-    : activeSmtpPass;
+// Prefer IMAP_PASS when SMTP_PASS is missing (and vice versa)
+const activeSmtpPass = rawSmtpPass || rawImapPass;
+const activeImapPass = rawImapPass || activeSmtpPass;
 
 export const config = {
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',

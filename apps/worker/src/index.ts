@@ -22,6 +22,25 @@ console.log(
 console.log('========================================================');
 
 export function startWorker() {
+  // SAFETY (Dec 2026): the web server (server.ts, `npm run start`, the
+  // Railway service) already runs these exact loops — outbound, discovery,
+  // orchestrator and IMAP polling. This standalone worker is NOT started
+  // by Railway: the Dockerfile runs `npm run start`, there is no root
+  // Procfile and no worker service. Running this file alongside the web
+  // server would run every loop twice. Outbound/inbound do have atomic
+  // Supabase claims that mitigate double-sending, but do not rely on
+  // that — refuse to start unless explicitly opted in, and never run it
+  // at the same time as the web server. Its only unique job is the
+  // BullMQ queue workers below, which need REDIS_URL to do anything.
+  if (process.env.JIMISCOUT_STANDALONE_WORKER !== 'true') {
+    console.error(
+      '[Worker] Refusing to start: the web server already runs the outbound, discovery, orchestrator and IMAP loops. ' +
+        'Set JIMISCOUT_STANDALONE_WORKER=true only to run this worker INSTEAD of the web server, never alongside it.'
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   // 1. Start the autonomous outbound scheduler loop (checks Swiss hours, jitter & quota)
   outboundScheduler.startDaemonLoop(60_000);
 
@@ -44,7 +63,7 @@ export function startWorker() {
       imapUid: raw.uid,
       uidValidity: raw.uidValidity,
       receivedAt: raw.receivedAt.toISOString(),
-      isBounceReport: raw.isBounceReport,
+      isBounce: raw.isBounce ?? raw.isBounceReport,
       bouncedRecipient: raw.bouncedRecipient,
       source: 'imap',
     });

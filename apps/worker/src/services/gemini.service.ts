@@ -74,13 +74,27 @@ function getAiClient() {
   });
 }
 
-function getConfiguredModels(): string[] {
+// Model chain, verified against Google's official model list on 2 Dec 2026
+// (https://ai.google.dev/gemini-api/docs/models):
+// - gemini-3.8-flash: Stable, the current Flash model, endpoint
+//   `gemini-3.8-flash`.
+// - gemini-flash-latest: the alias that always resolves to the current
+//   stable Flash (listed in the same docs as e.g. `gemini-flash-latest`).
+// - gemini-3.5-flash-lite: last-resort fallback. Do NOT use
+//   gemini-2.5-flash here — Google deprecated it and API requests to it
+//   automatically route to gemini-3.5-flash-lite, so naming it only adds
+//   a confusing redirect. A live call with the production GEMINI_API_KEY
+//   was NOT possible from this machine (no key here), so Karim still needs
+//   to confirm the first call succeeds on Railway — see README.md.
+export const GEMINI_MODEL_CHAIN = [
+  'gemini-3.8-flash',
+  'gemini-flash-latest',
+  'gemini-3.5-flash-lite',
+] as const;
+
+export function getConfiguredModels(): string[] {
   const custom = process.env.GEMINI_MODEL?.trim();
-  // gemini-3.8-flash is Google's current Flash model; gemini-flash-latest is
-  // the alias that always resolves to the current stable Flash. gemini-2.5-flash
-  // is a last-resort fallback (Google restricted it to prior active users in
-  // Sep 2026, so it may 404 for this key — the chain moves on when it does).
-  const defaults = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-2.5-flash'];
+  const defaults: string[] = [...GEMINI_MODEL_CHAIN];
   if (custom && !defaults.includes(custom)) {
     return [custom, ...defaults];
   }
@@ -318,6 +332,12 @@ export class GeminiTriageService {
         console.warn(`[Gemini] Chat on ${model} failed:`, err?.message || err);
       }
     }
+    console.error(
+      '[Gemini] Chat failed on all configured models:',
+      modelsToTry.join(', '),
+      '— last error:',
+      lastError?.message || lastError
+    );
     throw lastError || new Error('Gemini chat failed');
   }
   async analyzeReply(
@@ -479,8 +499,10 @@ Classification Rules:
     // it every minute, burning quota without ever succeeding — that retry
     // storm is what produced the 429s in the Nov 2026 logs. Persist the
     // reply as a manual-review dossier instead, like the quota path above.
-    console.warn(
-      '[Gemini] All models failed, keeping reply for manual review:',
+    console.error(
+      '[Gemini] All models failed, keeping reply for manual review. Models tried:',
+      modelsToTry.join(', '),
+      '— last error:',
       lastError?.message || lastError
     );
     return validateReplyAnalysis(
@@ -680,6 +702,12 @@ Rules:
       }
     }
 
+    console.error(
+      '[Gemini Vision] Card scan failed on all configured models:',
+      modelsToTry.join(', '),
+      '— last error:',
+      lastError?.message || lastError
+    );
     throw lastError || new Error('Failed to extract business cards with Gemini Vision');
   }
 }

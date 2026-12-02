@@ -18,11 +18,23 @@ Railway injects `PORT`; the server already listens on that port at `0.0.0.0`.
 
 Copy the real values from the existing secure environment. Never commit them.
 
+`JIMISCOUT_ADMIN_TOKEN` is required in production: since Dec 2026 the server
+refuses all admin API requests when no token is configured (it used to allow
+them). Generate one with `openssl rand -hex 32`. Do NOT set
+`JIMISCOUT_SAFE_PREVIEW=true` on Railway — it makes the live app read-only.
+
+There is no separate worker service on Railway. The web service runs the
+background loops itself; `apps/worker/src/index.ts` refuses to start unless
+`JIMISCOUT_STANDALONE_WORKER=true`, and must never run alongside the web
+server. Its only unique job is the BullMQ queue workers, which need
+`REDIS_URL`.
+
 ```text
 NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_ANON_KEY
 SUPABASE_SERVICE_ROLE_KEY
 GEMINI_API_KEY
+GEMINI_MODEL=gemini-3.8-flash
 GOOGLE_PLACES_API_KEY
 FOURSQUARE_API_KEY
 OSM_OVERPASS_URL
@@ -41,8 +53,11 @@ TELEGRAM_BOT_TOKEN
 TELEGRAM_CLIENT_CHAT_ID
 JIMISCOUT_ADMIN_TOKEN
 WEBHOOK_SECRET
+APP_URL
 TIMEZONE=Europe/Zurich
 ```
+
+Note: if `APP_URL` is unset, Telegram deep links automatically fall back to `https://$RAILWAY_PUBLIC_DOMAIN`.
 
 Railway is detected automatically and refuses to start without Supabase cloud credentials. It never falls back to a file inside the container.
 

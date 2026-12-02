@@ -8,7 +8,10 @@
     "strict": true,
     "isolatedModules": true,
     "noEmit": true,
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@/*": ["../../*"]
+    }
   },
   "include": ["src/**/*"]
 }
