@@ -21,7 +21,7 @@ export function generateFrTemplate(params: TemplateParams) {
     'Matériel de travaux publics (TP) ;',
     'Engins de chantier et de construction ;',
     'Engins et équipements de carrière ;',
-    'Pelles hydrauliques, chargeuses, bulldozers, dumpers et autres machines lourdes ;',
+    'Pelles hydrauliques, mini-pelles, chargeuses, bulldozers, dumpers et autres engins de toutes tailles ;',
     'Camions et véhicules utilitaires ;',
     'Fourgons et fourgonnettes ;',
     'Voitures de tourisme et citadines.',
@@ -29,7 +29,7 @@ export function generateFrTemplate(params: TemplateParams) {
 
   const body = `Madame, Monsieur,
 
-Nous avons le plaisir de vous présenter Jimmy Export, entreprise basée à Berne, en Suisse, spécialisée dans l’achat de matériels, d’engins et de véhicules destinés à la revente et à l’exportation.
+Nous avons le plaisir de vous présenter **Jimmy Export**, entreprise basée à Berne, en Suisse, spécialisée dans l’achat de matériels, d’engins et de véhicules destinés à la revente et à l’exportation.
 
 Nous sommes notamment intéressés par l’acquisition des catégories suivantes :
 
@@ -43,7 +43,7 @@ Nous sommes à votre disposition pour étudier vos propositions et envisager une
 
 Dans l’attente de votre retour, nous vous remercions pour votre attention et vous prions d’agréer, Madame, Monsieur, nos salutations distinguées.
 
-Jimmy Export
+**Jimmy Export**
 Achat – Revente – Exportation
 Berne, Suisse
 
@@ -66,7 +66,7 @@ Si vous ne souhaitez plus recevoir nos messages, répondez simplement STOP.`;
     <p style="margin: 0 0 14px 0;">Madame, Monsieur,</p>
 
     <p style="margin: 0 0 14px 0;">
-      Nous avons le plaisir de vous présenter Jimmy Export, entreprise basée à Berne, en Suisse, spécialisée dans l’achat de matériels, d’engins et de véhicules destinés à la revente et à l’exportation.
+      Nous avons le plaisir de vous présenter <strong>Jimmy Export</strong>, entreprise basée à Berne, en Suisse, spécialisée dans l’achat de matériels, d’engins et de véhicules destinés à la revente et à l’exportation.
     </p>
 
     <p style="margin: 0 0 6px 0;">Nous sommes notamment intéressés par l’acquisition des catégories suivantes :</p>
@@ -91,7 +91,7 @@ Si vous ne souhaitez plus recevoir nos messages, répondez simplement STOP.`;
     </p>
 
     <p style="margin: 0 0 14px 0;">
-      Jimmy Export<br />
+      <strong>Jimmy Export</strong><br />
       Achat – Revente – Exportation<br />
       Berne, Suisse
     </p>

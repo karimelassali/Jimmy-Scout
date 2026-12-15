@@ -14,8 +14,9 @@ const outbound = readFileSync(
 test('Persona Gmail preview renders the exact generated template body', () => {
   assert.ok(
     persona.includes('whitespace-pre-line') &&
-      persona.includes('{renderedTemplate.body}'),
-    'preview must render renderedTemplate.body with line breaks preserved'
+      persona.includes('{renderPreviewBody(renderedTemplate.body)}') &&
+      persona.includes('<strong key={i}>'),
+    'preview must render renderedTemplate.body with line breaks preserved and **bold** shown as bold'
   );
   for (const oldCopy of [
     'Nous sommes acheteurs',
