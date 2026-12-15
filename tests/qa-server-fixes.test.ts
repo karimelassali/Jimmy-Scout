@@ -55,17 +55,17 @@ test('9. Outreach templates never emit a {{...}} placeholder, and each language 
   }
 
   const fr = generateFrTemplate({ ...BASE_PARAMS, tone: 'swiss_formal' });
-  assert.ok(fr.body.includes('Négoce de camions et machines de chantier'), 'FR signature must be French');
+  assert.ok(fr.body.includes('Achat – Revente – Exportation'), 'FR signature must be French');
   assert.ok(!fr.body.includes('Lastwagen'), 'FR template must not use the German signature');
-  assert.ok(fr.html.includes('Négoce de camions et machines de chantier'));
+  assert.ok(fr.html.includes('Achat – Revente – Exportation'));
 
   const it = generateItTemplate({ ...BASE_PARAMS, tone: 'swiss_formal' });
-  assert.ok(it.body.includes('Commercio di autocarri e macchine da cantiere'), 'IT signature must be Italian');
+  assert.ok(it.body.includes('Acquisto – Rivendita – Esportazione'), 'IT signature must be Italian');
   assert.ok(!it.body.includes('Lastwagen'), 'IT template must not use the German signature');
 
   const de = generateDeTemplate({ ...BASE_PARAMS, tone: 'swiss_formal' });
-  assert.ok(de.body.includes('Lastwagen & Baumaschine Händler'), 'DE signature stays German');
-  assert.ok(de.body.includes('im Kanton ZH'), 'DE canton reads naturally ("im Kanton ZH")');
+  assert.ok(de.body.includes('Kauf – Verkauf – Export'), 'DE signature stays German');
+  assert.ok(de.body.includes('Bern, Schweiz'), 'DE letter is based in Bern');
 });
 
 test('9. stripUnreplacedPlaceholders removes leftover tokens instead of letting them reach a seller', () => {
