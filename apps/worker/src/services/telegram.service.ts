@@ -28,8 +28,37 @@ export interface TelegramReplyAlert {
   askingPrice?: string;
 }
 
+export const DEFAULT_APP_BASE_URL = 'https://jimyscout-production.up.railway.app';
+
+/**
+ * Base URL for Telegram deep links. RAILWAY_PUBLIC_DOMAIN wins: production
+ * runs on Railway, and stale APP_URL/NEXT_PUBLIC_APP_URL values (the old
+ * jimy-scout.vercel.app) must not send Karim/Mimo to the outdated app.
+ * Falls back to APP_URL/NEXT_PUBLIC_APP_URL (local dev), then the current
+ * Railway production URL.
+ */
+export function resolveAppBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const railwayDomain = env.RAILWAY_PUBLIC_DOMAIN?.trim();
+  const raw =
+    (railwayDomain ? `https://${railwayDomain.replace(/^https?:\/\//, '')}` : '') ||
+    env.APP_URL?.trim() ||
+    env.NEXT_PUBLIC_APP_URL?.trim() ||
+    DEFAULT_APP_BASE_URL;
+  const withScheme = /^https?:\/\//.test(raw) ? raw : `https://${raw}`;
+  return withScheme.replace(/\/+$/, '');
+}
+
+/** Deep link into the Dossiers (leads) tab, optionally opening one lead. */
+export function buildLeadDeepLink(leadId?: string, env: NodeJS.ProcessEnv = process.env): string {
+  const base = resolveAppBaseUrl(env);
+  return leadId ? `${base}/?tab=leads&leadId=${encodeURIComponent(leadId)}` : `${base}/?tab=leads`;
+}
+
 /** Pure formatter (unit-tested): lighter alert for non-confirmed replies. */
-export function formatReplyNotification(alert: TelegramReplyAlert): string {
+export function formatReplyNotification(
+  alert: TelegramReplyAlert,
+  env: NodeJS.ProcessEnv = process.env
+): string {
   const title =
     alert.kind === 'review' ? '👀 <b>RÉPONSE À VÉRIFIER</b>' : '💬 <b>NOUVELLE RÉPONSE</b>';
   const machine = (alert.machinery || [])
@@ -46,10 +75,44 @@ export function formatReplyNotification(alert: TelegramReplyAlert): string {
   if (price) lines.push(`💰 <b>Prix:</b> ${escapeHtml(price)}`);
   if (alert.intent) lines.push(`🏷️ <b>Type:</b> ${escapeHtml(alert.intent)}`);
   lines.push('', `📝 <b>Résumé:</b> "${escapeHtml(alert.summary)}"`);
-  if (alert.kind === 'review') {
-    lines.push('', 'Ouvrez JimiScout → Dossiers pour vérifier cette réponse.');
-  }
+  const label = alert.kind === 'review' ? "Vérifier dans JimiScout" : 'Ouvrir dans JimiScout';
+  lines.push('', `🔗 <a href="${escapeHtml(buildLeadDeepLink(alert.leadId, env))}">${label}</a>`);
   return lines.join('\n');
+}
+
+/** Pure formatter (unit-tested): full hot-deal alert with deep link. */
+export function formatDealNotification(
+  deal: TelegramDealAlert,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const machineryLine =
+    deal.machinery.length > 0
+      ? deal.machinery
+          .map(
+            (m) =>
+              `${m.make_model}${m.year ? ` (${m.year})` : ''}${
+                m.hours ? ` • ${m.hours.toLocaleString()} hrs` : ''
+              }`
+          )
+          .join(', ')
+      : 'Matériel BTP';
+  const price = deal.askingPrice || deal.machinery[0]?.asking_price || 'À négocier';
+  const seller = deal.sellerName || 'Responsable Matériel';
+  const phone = deal.sellerPhone || 'Non communiqué';
+  const deepLink = buildLeadDeepLink(deal.leadId, env);
+
+  return `🚨 <b>NOUVELLE OFFRE DE MACHINE DISPONIBLE</b>
+
+🏢 <b>Entreprise:</b> ${escapeHtml(deal.companyName)} (${escapeHtml(deal.canton)})
+🚜 <b>Matériel:</b> ${escapeHtml(machineryLine)}
+💰 <b>Prix demandé:</b> ${escapeHtml(price)}
+👤 <b>Vendeur:</b> ${escapeHtml(seller)}
+📞 <b>Tél:</b> ${escapeHtml(phone)}
+✉️ <b>Email:</b> ${escapeHtml(deal.sellerEmail)}
+
+📝 <b>Résumé:</b> "${escapeHtml(deal.summary)}"
+
+🔗 <a href="${escapeHtml(deepLink)}">Ouvrir l'offre dans JimiScout CRM</a>`;
 }
 
 export interface TelegramSendResult {
@@ -162,46 +225,7 @@ export class TelegramService {
       };
     }
 
-    const machineryLine =
-      deal.machinery.length > 0
-        ? deal.machinery
-             .map(
-               (m) =>
-                 `${m.make_model}${m.year ? ` (${m.year})` : ''}${
-                   m.hours ? ` • ${m.hours.toLocaleString()} hrs` : ''
-                 }`
-             )
-             .join(', ')
-        : 'Matériel BTP';
-
-    const price = deal.askingPrice || deal.machinery[0]?.asking_price || 'À négocier';
-    const seller = deal.sellerName || 'Responsable Matériel';
-    const phone = deal.sellerPhone || 'Non communiqué';
-    const railwayDomain = process.env.RAILWAY_PUBLIC_DOMAIN?.trim();
-    const baseAppUrl = (
-      process.env.NEXT_PUBLIC_APP_URL ||
-      process.env.APP_URL ||
-      (railwayDomain ? `https://${railwayDomain.replace(/^https?:\/\//, '')}` : '') ||
-      'https://jimy-scout.vercel.app'
-    ).replace(/\/$/, '');
-    const deepLink = deal.leadId
-      ? `${baseAppUrl}/?tab=leads&leadId=${encodeURIComponent(deal.leadId)}`
-      : `${baseAppUrl}/?tab=leads`;
-
-    const messageText = `🚨 <b>NOUVELLE OFFRE DE MACHINE DISPONIBLE</b>
-
-🏢 <b>Entreprise:</b> ${escapeHtml(deal.companyName)} (${escapeHtml(deal.canton)})
-🚜 <b>Matériel:</b> ${escapeHtml(machineryLine)}
-💰 <b>Prix demandé:</b> ${escapeHtml(price)}
-👤 <b>Vendeur:</b> ${escapeHtml(seller)}
-📞 <b>Tél:</b> ${escapeHtml(phone)}
-✉️ <b>Email:</b> ${escapeHtml(deal.sellerEmail)}
-
-📝 <b>Résumé:</b> "${escapeHtml(deal.summary)}"
-
-🔗 <a href="${escapeHtml(deepLink)}">Ouvrir l'offre dans JimiScout CRM</a>`;
-
-    return this.sendToAll(messageText);
+    return this.sendToAll(formatDealNotification(deal));
   }
 
   /** Alert for genuine replies that are not confirmed hot deals. Goes to all recipients. */
