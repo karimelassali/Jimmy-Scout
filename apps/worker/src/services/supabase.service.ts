@@ -737,6 +737,22 @@ export class SupabaseDataService {
     return suppressions.some((s) => s.domain && s.domain.toLowerCase() === clean);
   }
 
+  async getContactHistoryByEmail(): Promise<Record<string, string>> {
+    const state = await this.ensureStorageState();
+    const history: Record<string, string> = { ...(state.contact_history_by_email || {}) };
+    const countedStatuses = new Set(['accepted', 'delivered', 'simulated', 'sending']);
+    for (const log of state.logs || []) {
+      const email = log.recipient_email?.trim().toLowerCase();
+      if (!email || !log.sent_at || log.is_test || !countedStatuses.has(log.delivery_status)) {
+        continue;
+      }
+      if (!history[email] || log.sent_at > history[email]) {
+        history[email] = log.sent_at;
+      }
+    }
+    return history;
+  }
+
   async addSuppression(params: {
     email?: string | null;
     domain?: string | null;

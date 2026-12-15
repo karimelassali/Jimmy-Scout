@@ -185,7 +185,7 @@ export type DiscoveryRecordStatus =
 
 export interface DiscoveryRecord {
   id: string;
-  source: 'google_places' | 'foursquare' | 'openstreetmap' | 'zefix' | 'stub';
+  source: 'google_places' | 'foursquare' | 'openstreetmap' | 'zefix' | 'stub' | 'monty_agent';
   source_id: string;
   company_id?: string | null;
   company_name: string;

@@ -115,7 +115,9 @@ async function fetchPublicHtml(rawUrl: string, redirectCount = 0): Promise<{ htm
     signal: AbortSignal.timeout(8_000),
     headers: {
       Accept: 'text/html,application/xhtml+xml',
-      'User-Agent': 'JimiScoutCompanyDiscovery/1.0 (+https://jimyexport.ch)',
+      // Browser UA, not a bot UA: several Swiss SME hosters answer bot UAs
+      // with HTTP 510; that silently kills the email/evidence step.
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
     },
   });
   if (response.status >= 300 && response.status < 400) {
@@ -201,6 +203,65 @@ async function findPublicBusinessEmail(website: string): Promise<{
   }
 
   return { email: selectBestEmail(emails, host), evidenceUrl, text: combinedText };
+}
+
+/** True when the email literally appears in the page HTML (obfuscations decoded). */
+export function emailAppearsInHtml(html: string, email: string): boolean {
+  const target = email.trim().toLowerCase();
+  if (!target) return false;
+  if (extractEmails(html).includes(target)) return true;
+  // Spaced obfuscation: "info [at] exemple [dot] ch".
+  const despaced = html
+    .replace(/&#64;|\[at\]|\(at\)/gi, '@')
+    .replace(/&#46;|\[dot\]|\(dot\)/gi, '.')
+    .replace(/\s*@\s*/g, '@')
+    .replace(/\s*\.\s*/g, '.');
+  return extractEmails(despaced).includes(target);
+}
+
+/**
+ * Agent API evidence gate: fetch the evidence page with the same SSRF-safe
+ * fetcher as discovery and report whether the submitted email appears on it
+ * (or on a same-origin contact page linked from it). Anti-hallucination:
+ * Monty cannot invent an email Jimmy cannot see on the cited page.
+ */
+export async function verifyEmailOnPage(
+  sourceUrl: string,
+  email: string
+): Promise<{ found: boolean; evidenceUrl: string | null; text: string }> {
+  const first = await fetchPublicHtml(sourceUrl);
+  let text = first.html.replace(/<[^>]+>/g, ' ').slice(0, 20_000);
+  if (emailAppearsInHtml(first.html, email)) {
+    return { found: true, evidenceUrl: first.url.toString(), text };
+  }
+  for (const link of extractContactLinks(first.html, first.url)) {
+    try {
+      const contact = await fetchPublicHtml(link);
+      text += ` ${contact.html.replace(/<[^>]+>/g, ' ').slice(0, 12_000)}`;
+      if (emailAppearsInHtml(contact.html, email)) {
+        return { found: true, evidenceUrl: contact.url.toString(), text };
+      }
+    } catch {}
+  }
+  return { found: false, evidenceUrl: null, text };
+}
+
+/**
+ * Zefix legal-entity check, shared by discovery and the Agent API.
+ * Unconfigured Zefix returns true (never rejects), matching the existing
+ * discovery behaviour; a configured Zefix returning no active match is false.
+ */
+export async function verifyCompanyWithZefix(name: string): Promise<boolean> {
+  if (!config.zefix.username || !config.zefix.password) return true;
+  const auth = Buffer.from(`${config.zefix.username}:${config.zefix.password}`).toString('base64');
+  const response = await fetch('https://www.zefix.admin.ch/ZefixPublicREST/api/v1/company/search', {
+    method: 'POST', signal: AbortSignal.timeout(12_000), headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ name, activeOnly: true, maxEntries: 5 }),
+  });
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error(`Zefix verification failed (${response.status})`);
+  const payload = (await response.json()) as any;
+  return Array.isArray(payload) ? payload.length > 0 : Boolean(payload?.companies?.length || payload?.entries?.length);
 }
 
 export function relevanceScore(place: PlaceCandidate, websiteText: string): { score: number; reason: string } {
@@ -301,16 +362,7 @@ export class CompanyDiscoveryService {
   }
 
   private async verifyWithZefix(name: string): Promise<boolean> {
-    if (!config.zefix.username || !config.zefix.password) return true;
-    const auth = Buffer.from(`${config.zefix.username}:${config.zefix.password}`).toString('base64');
-    const response = await fetch('https://www.zefix.admin.ch/ZefixPublicREST/api/v1/company/search', {
-      method: 'POST', signal: AbortSignal.timeout(12_000), headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ name, activeOnly: true, maxEntries: 5 }),
-    });
-    if (response.status === 404) return false;
-    if (!response.ok) throw new Error(`Zefix verification failed (${response.status})`);
-    const payload = (await response.json()) as any;
-    return Array.isArray(payload) ? payload.length > 0 : Boolean(payload?.companies?.length || payload?.entries?.length);
+    return verifyCompanyWithZefix(name);
   }
 
   private async searchPlaces(query: string, cantonCode = 'ZH'): Promise<PlaceCandidate[]> {

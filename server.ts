@@ -25,7 +25,23 @@ import {
 import { supabaseDataService } from './apps/worker/src/services/supabase.service.ts';
 import { inboundService } from './apps/worker/src/services/inbound.service.ts';
 import { outboundScheduler } from './apps/worker/src/services/outbound-scheduler.service.ts';
-import { companyDiscoveryService } from './apps/worker/src/services/company-discovery.service.ts';
+import {
+  companyDiscoveryService,
+  verifyCompanyWithZefix,
+  verifyEmailOnPage,
+} from './apps/worker/src/services/company-discovery.service.ts';
+import {
+  AgentCandidate,
+  AgentSnapshot,
+  IdempotencyStore,
+  MAX_CHECK_CANDIDATES,
+  MAX_SUBMIT_CANDIDATES,
+  agentAuthStatus,
+  buildBriefing,
+  checkCandidates,
+  submitCandidates,
+  submitWithIdempotency,
+} from './apps/worker/src/services/agent-api.service.ts';
 import {
   searchZefixCompanies,
   ZefixSearchError,
@@ -446,7 +462,10 @@ app.use('/api', (req, res, next) => {
   if (
     req.path === '/health' ||
     req.path.startsWith('/auth/') ||
-    req.path === '/webhooks/imap'
+    req.path === '/webhooks/imap' ||
+    // Agent API routes carry their own scoped-token auth (requireAgentAuth);
+    // the agent token is never accepted by admin routes.
+    req.path.startsWith('/agent/')
   ) {
     return next();
   }
@@ -1831,6 +1850,138 @@ app.post('/api/zefix/search', rateLimit(15, 60_000), async (req, res) => {
     res.status(502).json({ error: `La recherche Zefix a échoué${status}.` });
   }
 });
+
+// ----------------------------------------------------
+// 14c. Monty ↔ Jimmy Agent API (spec 15 Dec 2026)
+// Monty finds firms and proposes them; Jimmy gates and decides. The scoped
+// MONTY_AGENT_TOKEN only works here — it cannot send email, change settings,
+// unpause outreach, delete anything, or remove a suppression. When the token
+// is not configured the routes answer 503, never open.
+// ----------------------------------------------------
+const agentIdempotencyStore = new IdempotencyStore();
+
+function requireAgentAuth(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) {
+  const status = agentAuthStatus(req.headers.authorization, process.env.MONTY_AGENT_TOKEN);
+  if (status === 'not_configured') {
+    return res.status(503).json({
+      error: 'agent_not_configured',
+      message: 'MONTY_AGENT_TOKEN is not set on this server.',
+    });
+  }
+  if (status !== 'ok') {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  return next();
+}
+
+async function loadAgentSnapshot(): Promise<AgentSnapshot> {
+  const [settings, companies, suppressions, discoveryRecords, contactHistory] =
+    await Promise.all([
+      supabaseDataService.getSettings(),
+      supabaseDataService.getCompanies(),
+      supabaseDataService.getSuppressions(),
+      supabaseDataService.getDiscoveryRecords(2000),
+      supabaseDataService.getContactHistoryByEmail(),
+    ]);
+  return { settings, companies, suppressions, discoveryRecords, contactHistory };
+}
+
+function parseAgentCandidates(
+  body: any,
+  max: number
+): { candidates: AgentCandidate[]; runId: string } | { error: string } {
+  const candidates = body?.candidates;
+  if (!Array.isArray(candidates) || candidates.length === 0) {
+    return { error: 'candidates must be a non-empty array.' };
+  }
+  if (candidates.length > max) {
+    return { error: `At most ${max} candidates per call.` };
+  }
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== 'object' || !String(candidate.name || '').trim()) {
+      return { error: 'Every candidate needs a name.' };
+    }
+  }
+  const runId =
+    typeof body?.run_id === 'string' && body.run_id.trim()
+      ? body.run_id.trim().slice(0, 128)
+      : `run_${new Date().toISOString()}`;
+  return { candidates: candidates as AgentCandidate[], runId };
+}
+
+app.get('/api/agent/briefing', rateLimit(10, 60_000), requireAgentAuth, async (_req, res) => {
+  try {
+    res.json(buildBriefing(await loadAgentSnapshot()));
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Failed to build agent briefing' });
+  }
+});
+
+app.post(
+  '/api/agent/candidates/check',
+  rateLimit(10, 60_000),
+  requireAgentAuth,
+  async (req, res) => {
+    try {
+      const parsed = parseAgentCandidates(req.body, MAX_CHECK_CANDIDATES);
+      if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+      const snapshot = await loadAgentSnapshot();
+      res.json({ run_id: parsed.runId, results: checkCandidates(parsed.candidates, snapshot) });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Agent candidate check failed' });
+    }
+  }
+);
+
+app.post('/api/agent/candidates', rateLimit(5, 60_000), requireAgentAuth, async (req, res) => {
+  try {
+    const parsed = parseAgentCandidates(req.body, MAX_SUBMIT_CANDIDATES);
+    if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+    const idempotencyKey =
+      String(req.headers['idempotency-key'] || '').trim().slice(0, 256) || null;
+    const { response, replayed } = await submitWithIdempotency(
+      agentIdempotencyStore,
+      idempotencyKey,
+      async () =>
+        submitCandidates(parsed.runId, parsed.candidates, await loadAgentSnapshot(), {
+          verifyEvidence: verifyEmailOnPage,
+          verifyZefix: verifyCompanyWithZefix,
+          addCompany: (company) => supabaseDataService.addCompany(company as any),
+          addDiscoveryRecord: (record) => supabaseDataService.addDiscoveryRecord(record),
+          audit: (action, details, entityId) =>
+            supabaseDataService.recordAuditLog(action, 'agent_action', details, entityId),
+        })
+    );
+    res.json({ run_id: parsed.runId, replayed, ...response });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Agent candidate submit failed' });
+  }
+});
+
+app.post(
+  '/api/agent/runs/:run_id/report',
+  rateLimit(10, 60_000),
+  requireAgentAuth,
+  async (req, res) => {
+    try {
+      const runId = String(req.params.run_id || '').slice(0, 128);
+      const report = req.body && typeof req.body === 'object' ? req.body : {};
+      await supabaseDataService.recordAuditLog(
+        'monty_agent_run_report',
+        'agent_action',
+        JSON.stringify({ run_id: runId, ...report }).slice(0, 4000),
+        runId
+      );
+      res.json({ ok: true, run_id: runId });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Agent run report failed' });
+    }
+  }
+);
 
 // ----------------------------------------------------
 // Frontend Serving (Vite Middlewares in Dev, Static in Prod)
