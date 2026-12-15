@@ -244,15 +244,6 @@ export const PersonaScreen: React.FC<PersonaScreenProps> = ({
     : `Société exemple (${previewCanton}) <contact@societe-exemple.ch>`;
   const previewEquipmentFocus = localizeEquipmentFocus(settings.equipment_focus, activeLang);
 
-  // The signature must match the preview language, not stay German in the
-  // French and Italian previews (QA #53).
-  const previewSignature =
-    activeLang === 'de'
-      ? 'JIMY EXPORT · Lastwagen & Baumaschine Händler'
-      : activeLang === 'it'
-        ? 'JIMY EXPORT · Commercio di autocarri e macchine da cantiere'
-        : 'JIMY EXPORT · Négoce de camions et machines de chantier';
-
   const templateParams = {
     companyName: previewCompanyName,
     recipientName: undefined,
@@ -700,140 +691,9 @@ export const PersonaScreen: React.FC<PersonaScreenProps> = ({
               </span>
             </div>
 
-            {/* Gmail Message Body */}
-            <div className="px-6 pt-4 pb-6 pl-[68px] text-[14px] text-[#202124] leading-[1.5] space-y-3.5">
-              <p>
-                {activeLang === 'de'
-                  ? 'Guten Tag,'
-                  : activeLang === 'it'
-                  ? 'Buongiorno,'
-                  : 'Bonjour,'}
-              </p>
-
-              <p>
-                {activeLang === 'de'
-                  ? 'wir kaufen laufend gebrauchte Baumaschinen und Lastwagen in der Schweiz für den Export und unsere Partnerbetriebe an.'
-                  : activeLang === 'it'
-                  ? "acquistiamo regolarmente macchine da cantiere e autocarri usati in Svizzera per l'esportazione e per i nostri cantieri partner."
-                  : "Nous sommes acheteurs de machines de chantier et camions en Suisse pour l'export et nos chantiers partenaires."}
-              </p>
-
-              <div>
-                <p className="mb-1">
-                  {activeLang === 'de'
-                    ? 'Aktuell suchen wir insbesondere:'
-                    : activeLang === 'it'
-                    ? 'Attualmente cerchiamo:'
-                    : 'Nous recherchons actuellement :'}
-                </p>
-                <p className="text-[#202124]">{previewEquipmentFocus}</p>
-              </div>
-
-              <p>
-                {activeLang === 'de'
-                  ? 'Planen Sie in nächster Zeit in Ihrem Betrieb den Verkauf oder Ersatz einzelner Maschinen?'
-                  : activeLang === 'it'
-                  ? 'Avete in programma di vendere o sostituire alcuni mezzi del vostro parco macchine prossimamente?'
-                  : 'Avez-vous prévu de vendre ou de renouveler certaines machines de votre parc prochainement ?'}
-              </p>
-
-              {(hooksSetting.value.cash_settlement ||
-                hooksSetting.value.transport_covered ||
-                hooksSetting.value.as_is) && (
-                <div>
-                  <p className="mb-1">
-                    {activeLang === 'de'
-                      ? 'Unsere Konditionen:'
-                      : activeLang === 'it'
-                      ? 'Le nostre condizioni:'
-                      : 'Nos conditions :'}
-                  </p>
-                  <ul className="list-disc pl-5 space-y-1 text-[#202124]">
-                    {hooksSetting.value.cash_settlement && (
-                      <li>
-                        {activeLang === 'de'
-                          ? 'Sofortige Banküberweisung oder Barzahlung vor Abholung'
-                          : activeLang === 'it'
-                          ? 'Pagamento immediato tramite bonifico bancario prima del ritiro'
-                          : 'Paiement par virement bancaire avant enlèvement'}
-                      </li>
-                    )}
-                    {hooksSetting.value.transport_covered && (
-                      <li>
-                        {activeLang === 'de'
-                          ? 'Komplette Organisation und Übernahme des Transports ab Ihrem Werkhof'
-                          : activeLang === 'it'
-                          ? 'Trasporto e logistica interamente a nostro carico dal vostro piazzale'
-                          : 'Transport et convoi exceptionnel pris en charge depuis votre dépôt'}
-                      </li>
-                    )}
-                    {hooksSetting.value.as_is && (
-                      <li>
-                        {activeLang === 'de'
-                          ? 'Kauf im Ist-Zustand ab Platz, ohne Garantieansprüche'
-                          : activeLang === 'it'
-                          ? 'Acquisto nello stato in cui si trova (visto e piaciuto), senza garanzia'
-                          : "Achat en l'état, sans garantie demandée"}
-                      </li>
-                    )}
-                  </ul>
-                </div>
-              )}
-
-              <p>
-                {activeLang === 'de' ? (
-                  <>
-                    Bei Interesse oder verfügbaren Maschinen erreichen Sie mich direkt per E-Mail oder telefonisch unter{' '}
-                    <span className="text-[#1a73e8]">{settings.sender_phone}</span>.
-                  </>
-                ) : activeLang === 'it' ? (
-                  <>
-                    Se avete macchinari disponibili, potete rispondermi direttamente via e-mail o chiamarmi al{' '}
-                    <span className="text-[#1a73e8]">{settings.sender_phone}</span>.
-                  </>
-                ) : (
-                  <>
-                    Si vous avez des machines disponibles, vous pouvez me répondre directement par e-mail ou m&apos;appeler au{' '}
-                    <span className="text-[#1a73e8]">{settings.sender_phone}</span>.
-                  </>
-                )}
-              </p>
-
-              <p className="pt-1">
-                {activeLang === 'de'
-                  ? 'Freundliche Grüsse'
-                  : activeLang === 'it'
-                  ? 'Cordiali saluti,'
-                  : 'Meilleures salutations,'}
-              </p>
-
-              {/* Standard Google Workspace / Gmail Signature */}
-              <div className="pt-2 flex items-start gap-3">
-                <img
-                  src="/assets/jimy-export-avatar.jpg"
-                  alt="Jimy Export"
-                  className="w-12 h-12 rounded-full object-cover shrink-0"
-                />
-                <div className="border-l border-[#dadce0] pl-3 text-[13px] leading-[1.4]">
-                  <div className="font-bold text-[#202124]">{settings.sender_name}</div>
-                  <div className="text-[12px] text-[#5f6368]">
-                    {previewSignature}
-                  </div>
-                  <div className="text-[12px] text-[#5f6368] mt-0.5">
-                    <span className="text-[#1a73e8]">{settings.sender_phone}</span> ·{' '}
-                    <span className="text-[#1a73e8]">{settings.sender_email}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Subtle Plain Unsubscribe Line */}
-              <p className="pt-4 text-[11px] text-[#70757a]">
-                {activeLang === 'de'
-                  ? 'Falls Sie keine weiteren Nachrichten wünschen, antworten Sie einfach mit STOP.'
-                  : activeLang === 'it'
-                  ? 'Se non desidera ricevere altri messaggi, risponda semplicemente STOP.'
-                  : 'Si vous ne souhaitez plus recevoir nos messages, répondez simplement STOP.'}
-              </p>
+            {/* Gmail Message Body — exact rendered template text */}
+            <div className="px-6 pt-4 pb-6 pl-[68px] text-[14px] text-[#202124] leading-[1.5] whitespace-pre-line break-words">
+              {renderedTemplate.body}
             </div>
           </div>
         </div>

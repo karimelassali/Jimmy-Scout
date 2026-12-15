@@ -1358,30 +1358,6 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                 )}
               </div>
 
-              {/* Value propositions highlighted */}
-              <div className="mt-4 p-3.5 bg-orange-50/60 rounded-xl border border-orange-200/70 text-xs space-y-1.5">
-                <div className="font-semibold text-[#FF6B00] flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Conditions commerciales dans ce courriel :</span>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-700 pt-1">
-                  {settings.hooks.cash_settlement && (
-                    <span className="px-2 py-0.5 rounded-full bg-white border border-orange-200 font-medium">
-                      ✓ Paiement immédiat
-                    </span>
-                  )}
-                  {settings.hooks.transport_covered && (
-                    <span className="px-2 py-0.5 rounded-full bg-white border border-orange-200 font-medium">
-                      ✓ Transport organisé et payé
-                    </span>
-                  )}
-                  {settings.hooks.as_is && (
-                    <span className="px-2 py-0.5 rounded-full bg-white border border-orange-200 font-medium">
-                      ✓ Achat en l’état, sans garantie
-                    </span>
-                  )}
-                </div>
-              </div>
             </div>
 
             {/* Modal Bottom Actions */}
