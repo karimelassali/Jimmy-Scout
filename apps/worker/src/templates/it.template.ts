@@ -21,7 +21,7 @@ export function generateItTemplate(params: TemplateParams) {
     'Materiale per lavori pubblici;',
     'Mezzi e macchinari da cantiere e da costruzione;',
     'Mezzi e attrezzature da cava;',
-    'Escavatori idraulici, pale gommate, bulldozer, dumper e altre macchine pesanti;',
+    'Escavatori idraulici, mini-escavatori, pale gommate, bulldozer, dumper e altri mezzi di tutte le dimensioni;',
     'Camion e veicoli commerciali;',
     'Furgoni e furgoncini;',
     'Automobili e utilitarie.',
@@ -29,7 +29,7 @@ export function generateItTemplate(params: TemplateParams) {
 
   const body = `Gentili Signore e Signori,
 
-siamo lieti di presentarvi Jimmy Export, azienda con sede a Berna, in Svizzera, specializzata nell’acquisto di materiali, mezzi e veicoli destinati alla rivendita e all’esportazione.
+siamo lieti di presentarvi **Jimmy Export**, azienda con sede a Berna, in Svizzera, specializzata nell’acquisto di materiali, mezzi e veicoli destinati alla rivendita e all’esportazione.
 
 Siamo interessati in particolare all’acquisto delle seguenti categorie:
 
@@ -43,7 +43,7 @@ Restiamo a vostra disposizione per valutare le vostre proposte e prendere in con
 
 In attesa di un vostro riscontro, vi ringraziamo per l’attenzione e porgiamo cordiali saluti.
 
-Jimmy Export
+**Jimmy Export**
 Acquisto – Rivendita – Esportazione
 Berna, Svizzera
 
@@ -66,7 +66,7 @@ Se non desidera ricevere altri messaggi, risponda semplicemente STOP.`;
     <p style="margin: 0 0 14px 0;">Gentili Signore e Signori,</p>
 
     <p style="margin: 0 0 14px 0;">
-      siamo lieti di presentarvi Jimmy Export, azienda con sede a Berna, in Svizzera, specializzata nell’acquisto di materiali, mezzi e veicoli destinati alla rivendita e all’esportazione.
+      siamo lieti di presentarvi <strong>Jimmy Export</strong>, azienda con sede a Berna, in Svizzera, specializzata nell’acquisto di materiali, mezzi e veicoli destinati alla rivendita e all’esportazione.
     </p>
 
     <p style="margin: 0 0 6px 0;">Siamo interessati in particolare all’acquisto delle seguenti categorie:</p>
@@ -91,7 +91,7 @@ Se non desidera ricevere altri messaggi, risponda semplicemente STOP.`;
     </p>
 
     <p style="margin: 0 0 14px 0;">
-      Jimmy Export<br />
+      <strong>Jimmy Export</strong><br />
       Acquisto – Rivendita – Esportazione<br />
       Berna, Svizzera
     </p>

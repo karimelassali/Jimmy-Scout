@@ -106,6 +106,22 @@ function useOptimisticSetting<T>(
   return { value: localValue, beginChange, settleChange };
 }
 
+/**
+ * Render the plain-text template body in the Gmail preview, turning
+ * **bold** markers (e.g. **Jimmy Export**) into real bold so the preview
+ * matches the HTML mail. Text is rendered as React nodes only — no HTML
+ * injection from template content.
+ */
+function renderPreviewBody(body: string): React.ReactNode[] {
+  return body.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+      <strong key={i}>{part.slice(2, -2)}</strong>
+    ) : (
+      <React.Fragment key={i}>{part}</React.Fragment>
+    )
+  );
+}
+
 export const PersonaScreen: React.FC<PersonaScreenProps> = ({
   settings,
   companies,
@@ -693,7 +709,7 @@ export const PersonaScreen: React.FC<PersonaScreenProps> = ({
 
             {/* Gmail Message Body — exact rendered template text */}
             <div className="px-6 pt-4 pb-6 pl-[68px] text-[14px] text-[#202124] leading-[1.5] whitespace-pre-line break-words">
-              {renderedTemplate.body}
+              {renderPreviewBody(renderedTemplate.body)}
             </div>
           </div>
         </div>

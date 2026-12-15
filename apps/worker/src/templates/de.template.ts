@@ -33,7 +33,7 @@ export function generateDeTemplate(params: TemplateParams) {
     'Geräte und Material für den Tiefbau;',
     'Baumaschinen und Baugeräte;',
     'Maschinen und Ausrüstung für Steinbrüche und Kieswerke;',
-    'Hydraulikbagger, Radlader, Bulldozer, Dumper und andere Schwermaschinen;',
+    'Hydraulikbagger, Minibagger, Radlader, Bulldozer, Dumper und andere Maschinen aller Grössen;',
     'Lastwagen und Nutzfahrzeuge;',
     'Lieferwagen und Kleintransporter;',
     'Personenwagen und Kleinwagen.',
@@ -41,7 +41,7 @@ export function generateDeTemplate(params: TemplateParams) {
 
   const body = `Sehr geehrte Damen und Herren,
 
-wir freuen uns, Ihnen Jimmy Export vorzustellen, ein Unternehmen mit Sitz in Bern, Schweiz, spezialisiert auf den Ankauf von Material, Maschinen und Fahrzeugen für den Weiterverkauf und den Export.
+wir freuen uns, Ihnen **Jimmy Export** vorzustellen, ein Unternehmen mit Sitz in Bern, Schweiz, spezialisiert auf den Ankauf von Material, Maschinen und Fahrzeugen für den Weiterverkauf und den Export.
 
 Insbesondere interessieren wir uns für den Erwerb folgender Kategorien:
 
@@ -55,7 +55,7 @@ Wir stehen Ihnen gerne zur Verfügung, um Ihre Vorschläge zu prüfen und eine e
 
 Wir danken Ihnen für Ihre Aufmerksamkeit und verbleiben mit freundlichen Grüssen
 
-Jimmy Export
+**Jimmy Export**
 Kauf – Verkauf – Export
 Bern, Schweiz
 
@@ -80,7 +80,7 @@ Falls Sie keine weiteren Nachrichten wünschen, antworten Sie einfach mit STOP.`
     <p style="margin: 0 0 14px 0;">Sehr geehrte Damen und Herren,</p>
 
     <p style="margin: 0 0 14px 0;">
-      wir freuen uns, Ihnen Jimmy Export vorzustellen, ein Unternehmen mit Sitz in Bern, Schweiz, spezialisiert auf den Ankauf von Material, Maschinen und Fahrzeugen für den Weiterverkauf und den Export.
+      wir freuen uns, Ihnen <strong>Jimmy Export</strong> vorzustellen, ein Unternehmen mit Sitz in Bern, Schweiz, spezialisiert auf den Ankauf von Material, Maschinen und Fahrzeugen für den Weiterverkauf und den Export.
     </p>
 
     <p style="margin: 0 0 6px 0;">Insbesondere interessieren wir uns für den Erwerb folgender Kategorien:</p>
@@ -105,7 +105,7 @@ Falls Sie keine weiteren Nachrichten wünschen, antworten Sie einfach mit STOP.`
     </p>
 
     <p style="margin: 0 0 14px 0;">
-      Jimmy Export<br />
+      <strong>Jimmy Export</strong><br />
       Kauf – Verkauf – Export<br />
       Bern, Schweiz
     </p>
