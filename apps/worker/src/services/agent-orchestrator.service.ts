@@ -3,7 +3,7 @@ import { supabaseDataService } from './supabase.service.ts';
 import { smtpService, stripUnreplacedPlaceholders } from './smtp.service.ts';
 import { telegramService } from './telegram.service.ts';
 import { hasPlaceholderSender } from './outbound-scheduler.service.ts';
-import { isSwissBusinessHours } from '../scheduler.ts';
+import { isEligibleForOutbound, isSwissBusinessHours } from '../scheduler.ts';
 
 function addBusinessDays(date: Date, days: number): Date {
   const result = new Date(date);
@@ -30,6 +30,62 @@ function followUpCopy(language: SwissLanguage, final: boolean, companyName: stri
     subject: final ? 'Dernière demande au sujet de vos machines' : 'Petit suivi au sujet de vos machines',
     body: `Bonjour ${companyName},\n\nNous revenons vers vous pour savoir si vous avez des machines de chantier ou des véhicules d’occasion à vendre. Nous décidons vite et organisons le transport.\n\nSi ce n’est pas le bon moment, une courte réponse suffit.\n\nMeilleures salutations`,
   };
+}
+
+export interface DailyBriefingActivity {
+  /** Firms accepted/ready in the last 24 h; null/undefined = unavailable, line omitted. */
+  newReady24h?: number | null;
+  /** Outreach emails sent in the last 24 h; null/undefined = unavailable, line omitted. */
+  sent24h?: number | null;
+  /** Companies currently eligible for outreach; null/undefined = unavailable. */
+  eligibleQueue?: number | null;
+  /** Total companies in the directory; null/undefined = unavailable. */
+  totalCompanies?: number | null;
+}
+
+function frCount(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+/**
+ * Daily Telegram résumé. Keeps the deal lines first, then an activity block
+ * so a working day (new firms found, emails sent, queue) is visible even
+ * when no dossier scores 70+ yet. Unavailable counts are omitted, never
+ * shown as a wrong 0.
+ */
+export function formatDailyBriefing(input: {
+  hot: Array<{ company_name?: string; deal_score?: number | null }>;
+  pending: number;
+  activeDossiers: number;
+  activity?: DailyBriefingActivity;
+}): string {
+  const { hot, pending, activeDossiers, activity } = input;
+  const lines = [
+    '<b>Résumé de Jimy</b>',
+    '',
+    `🎯 ${frCount(hot.length, 'dossier', 'dossiers')} avec un score de 70 ou plus`,
+    `⏳ ${frCount(pending, 'action', 'actions')} à valider`,
+    `📁 ${frCount(activeDossiers, 'dossier actif', 'dossiers actifs')}`,
+  ];
+  const activityLines: string[] = [];
+  if (activity?.newReady24h != null) {
+    activityLines.push(`🆕 ${frCount(activity.newReady24h, 'nouvelle entreprise prête', 'nouvelles entreprises prêtes')} (24 h)`);
+  }
+  if (activity?.sent24h != null) {
+    activityLines.push(`✉️ ${frCount(activity.sent24h, 'courriel envoyé', 'courriels envoyés')} (24 h)`);
+  }
+  if (activity?.eligibleQueue != null || activity?.totalCompanies != null) {
+    const queue = activity.eligibleQueue != null
+      ? `${frCount(activity.eligibleQueue, 'entreprise', 'entreprises')} en file d’attente`
+      : null;
+    const total = activity.totalCompanies != null
+      ? `${activity.totalCompanies} au total`
+      : null;
+    activityLines.push(`📬 ${[queue, total].filter(Boolean).join(' · ')}`);
+  }
+  if (activityLines.length > 0) lines.push('', ...activityLines);
+  lines.push('', hot.map((lead) => `• ${lead.company_name || 'Entreprise'}: ${lead.deal_score}/100`).join('\n') || 'Aucune affaire prioritaire aujourd’hui.');
+  return lines.join('\n');
 }
 
 export class AgentOrchestratorService {
@@ -145,11 +201,58 @@ export class AgentOrchestratorService {
     });
   }
 
+  /** Best-effort activity counts for the résumé; a failed source omits its lines. */
+  private async collectBriefingActivity(now = new Date()): Promise<DailyBriefingActivity> {
+    const activity: DailyBriefingActivity = {};
+    const sinceMs = now.getTime() - 24 * 60 * 60 * 1000;
+    try {
+      const [settings, companies, suppressions] = await Promise.all([
+        supabaseDataService.getSettings(),
+        supabaseDataService.getCompanies(),
+        supabaseDataService.getSuppressions(),
+      ]);
+      activity.totalCompanies = companies.length;
+      activity.newReady24h = companies.filter((c) => {
+        const createdMs = new Date(c.created_at).getTime();
+        return !Number.isNaN(createdMs) && createdMs >= sinceMs
+          && Boolean(c.email) && c.verified_email !== false && !c.unsubscribed;
+      }).length;
+      activity.eligibleQueue = companies.filter(
+        (c) => settings.selected_cantons.includes(c.canton)
+          && isEligibleForOutbound(c.last_contacted_at, c.unsubscribed, {
+            email: c.email,
+            verifiedEmail: c.verified_email,
+            suppressions,
+            claimedAt: c.claimed_at,
+            nowMs: now.getTime(),
+          }),
+      ).length;
+    } catch (err: any) {
+      console.warn('[AgentOrchestrator] Briefing company activity unavailable:', err?.message || err);
+    }
+    try {
+      const logs = await supabaseDataService.getOutboundLogs();
+      const countedStatuses = new Set(['accepted', 'delivered', 'simulated', 'sending']);
+      activity.sent24h = logs.filter((log) => {
+        const sentMs = new Date(log.sent_at).getTime();
+        return !log.is_test && countedStatuses.has(log.delivery_status)
+          && !Number.isNaN(sentMs) && sentMs >= sinceMs;
+      }).length;
+    } catch (err: any) {
+      console.warn('[AgentOrchestrator] Briefing sent activity unavailable:', err?.message || err);
+    }
+    return activity;
+  }
+
   private async sendBriefing(action: AgentAction) {
-    const [leads, actions] = await Promise.all([supabaseDataService.getLeads(), supabaseDataService.getAgentActions()]);
+    const [leads, actions, activity] = await Promise.all([
+      supabaseDataService.getLeads(),
+      supabaseDataService.getAgentActions(),
+      this.collectBriefingActivity(),
+    ]);
     const hot = leads.filter((lead) => (lead.deal_score || 0) >= 70).slice(0, 5);
     const pending = actions.filter((item) => item.status === 'pending_approval').length;
-    const text = `<b>Résumé de Jimy</b>\n\n🎯 ${hot.length} dossier(s) avec un score de 70 ou plus\n⏳ ${pending} action(s) à valider\n📁 ${leads.length} dossier(s) actif(s)\n\n${hot.map((lead) => `• ${lead.company_name}: ${lead.deal_score}/100`).join('\n') || 'Aucune affaire prioritaire aujourd’hui.'}`;
+    const text = formatDailyBriefing({ hot, pending, activeDossiers: leads.length, activity });
     const result = await telegramService.sendText(text);
     if (!result.success) throw new Error(result.error || 'Résumé Telegram impossible.');
     await supabaseDataService.updateAgentAction(action.id, { status: 'completed', completed_at: new Date().toISOString(), error: null });
