@@ -1,52 +1,14 @@
 import { TemplateParams } from './de.template.ts';
-import { escapeHtml, localizeEquipmentFocus } from '@/packages/types/src/swiss.ts';
+import { escapeHtml } from '@/packages/types/src/swiss.ts';
 
-function isRealPersonName(name?: string, companyName?: string): boolean {
-  if (!name || !name.trim()) return false;
-  const n = name.trim();
-  if (companyName && n.toLowerCase() === companyName.trim().toLowerCase()) return false;
-  if (/\b(sa|sarl|sàrl|ag|gmbh|cie|corp|ltd|holding|group|groupe|spa|srl)\b/i.test(n)) {
-    return false;
-  }
-  if (/direction|parc|material|atelier|verwaltung|direktion|fleet|geschäftsleitung/i.test(n)) {
-    return false;
-  }
-  return true;
-}
-
+/**
+ * Initial outreach letter (Karim's text, 15 Dec 2026).
+ * Hooks and equipment_focus deliberately do NOT inject into this letter:
+ * it must read exactly as written, plus the STOP opt-out line.
+ * Sender phone/email come from settings via TemplateParams.
+ */
 export function generateFrTemplate(params: TemplateParams) {
-  const hasPerson = isRealPersonName(params.recipientName, params.companyName);
   const tone = params.tone || 'swiss_formal';
-
-  const salutation = hasPerson
-    ? `Bonjour ${params.recipientName},`
-    : tone === 'approachable_trade'
-    ? `Bonjour à toute l'équipe,`
-    : `Bonjour,`;
-
-  const hookItems: string[] = [];
-  const hookHtmlList: string[] = [];
-
-  if (params.hooks.cash_settlement) {
-    const text =
-      tone === 'fast_cash'
-        ? 'Paiement comptant immédiat par virement bancaire avant chargement'
-        : 'Paiement par virement bancaire avant enlèvement';
-    hookItems.push(`- ${text}`);
-    hookHtmlList.push(`<li style="margin-bottom: 4px;">${escapeHtml(text)}</li>`);
-  }
-  if (params.hooks.transport_covered) {
-    const text = 'Transport et convoi exceptionnel pris en charge depuis votre dépôt';
-    hookItems.push(`- ${text}`);
-    hookHtmlList.push(`<li style="margin-bottom: 4px;">${escapeHtml(text)}</li>`);
-  }
-  if (params.hooks.as_is) {
-    const text = "Achat en l'état, sans garantie demandée";
-    hookItems.push(`- ${text}`);
-    hookHtmlList.push(`<li style="margin-bottom: 4px;">${escapeHtml(text)}</li>`);
-  }
-
-  const focus = localizeEquipmentFocus(params.equipmentFocus, 'fr');
 
   const subject =
     tone === 'fast_cash'
@@ -55,49 +17,43 @@ export function generateFrTemplate(params: TemplateParams) {
       ? `Achat direct machines de chantier — ${params.companyName}`
       : `Achat de machines de chantier — ${params.companyName}`;
 
-  const introParagraph =
-    tone === 'fast_cash'
-      ? `Nous rachetons immédiatement des machines de chantier et camions d'occasion en Suisse avec paiement rapide avant enlèvement.`
-      : tone === 'approachable_trade'
-      ? `En tant qu'acheteur direct sur le terrain en Suisse, nous reprenons régulièrement des machines et camions auprès des entreprises de génie civil.`
-      : `Nous sommes acheteurs de machines de chantier et camions en Suisse pour l'export et nos chantiers partenaires.`;
+  const categories = [
+    'Matériel de travaux publics (TP) ;',
+    'Engins de chantier et de construction ;',
+    'Engins et équipements de carrière ;',
+    'Pelles hydrauliques, chargeuses, bulldozers, dumpers et autres machines lourdes ;',
+    'Camions et véhicules utilitaires ;',
+    'Fourgons et fourgonnettes ;',
+    'Voitures de tourisme et citadines.',
+  ];
 
-  const questionParagraph =
-    tone === 'fast_cash'
-      ? `Avez-vous actuellement sur votre dépôt un engin ou camion disponible pour une vente rapide ?`
-      : `Avez-vous prévu de vendre ou de renouveler certaines machines de votre parc prochainement ?`;
+  const body = `Madame, Monsieur,
 
-  const body = `${salutation}
+Nous avons le plaisir de vous présenter Jimmy Export, entreprise basée à Berne, en Suisse, spécialisée dans l’achat de matériels, d’engins et de véhicules destinés à la revente et à l’exportation.
 
-${introParagraph}
+Nous sommes notamment intéressés par l’acquisition des catégories suivantes :
 
-Nous recherchons actuellement :
-${focus}
+${categories.map((item) => `- ${item}`).join('\n')}
 
-${questionParagraph}
+Dans le cadre du développement de notre activité, nous souhaitons établir des relations commerciales durables avec les entreprises, professionnels et revendeurs disposant de matériels ou de véhicules à vendre.
 
-Nos conditions :
-${hookItems.join('\n')}
+Si vous disposez actuellement ou prochainement de matériel à céder, nous vous invitons à nous transmettre vos offres, accompagnées, si possible, de photos, de caractéristiques techniques et de vos prix de vente.
 
-Si vous avez des machines disponibles, vous pouvez me répondre directement par e-mail ou m'appeler au ${params.senderPhone}.
+Nous sommes à votre disposition pour étudier vos propositions et envisager une collaboration sérieuse et durable.
 
-Meilleures salutations,
+Dans l’attente de votre retour, nous vous remercions pour votre attention et vous prions d’agréer, Madame, Monsieur, nos salutations distinguées.
 
-${params.senderName}
-JIMY EXPORT
-Négoce de camions et machines de chantier
-Tél : ${params.senderPhone}
-${params.senderEmail}
+Jimmy Export
+Achat – Revente – Exportation
+Berne, Suisse
+
+Téléphone : ${params.senderPhone}
+E-mail : ${params.senderEmail}
 
 --
 Si vous ne souhaitez plus recevoir nos messages, répondez simplement STOP.`;
 
-  const safeSalutation = escapeHtml(salutation);
-  const safeIntro = escapeHtml(introParagraph);
-  const safeFocus = escapeHtml(focus);
-  const safeQuestion = escapeHtml(questionParagraph);
   const safePhone = escapeHtml(params.senderPhone);
-  const safeName = escapeHtml(params.senderName);
   const safeEmail = escapeHtml(params.senderEmail);
 
   const html = `<!DOCTYPE html>
@@ -107,51 +63,43 @@ Si vous ne souhaitez plus recevoir nos messages, répondez simplement STOP.`;
 </head>
 <body style="margin: 0; padding: 0; background-color: #ffffff; font-family: Arial, Helvetica, sans-serif; font-size: 14px; color: #202124; line-height: 1.5;">
   <div style="max-width: 600px;">
-    <p style="margin: 0 0 14px 0;">${safeSalutation}</p>
+    <p style="margin: 0 0 14px 0;">Madame, Monsieur,</p>
 
     <p style="margin: 0 0 14px 0;">
-      ${safeIntro}
+      Nous avons le plaisir de vous présenter Jimmy Export, entreprise basée à Berne, en Suisse, spécialisée dans l’achat de matériels, d’engins et de véhicules destinés à la revente et à l’exportation.
     </p>
 
-    <p style="margin: 0 0 6px 0;">Nous recherchons actuellement :</p>
-    <p style="margin: 0 0 14px 0; color: #202124;">
-      ${safeFocus}
-    </p>
-
-    <p style="margin: 0 0 14px 0;">
-      ${safeQuestion}
-    </p>
-
-    ${
-      hookHtmlList.length > 0
-        ? `<p style="margin: 0 0 6px 0;">Nos conditions :</p>
+    <p style="margin: 0 0 6px 0;">Nous sommes notamment intéressés par l’acquisition des catégories suivantes :</p>
     <ul style="margin: 0 0 14px 0; padding-left: 20px; color: #202124;">
-      ${hookHtmlList.join('\n      ')}
-    </ul>`
-        : ''
-    }
+      ${categories.map((item) => `<li style="margin-bottom: 4px;">${escapeHtml(item)}</li>`).join('\n      ')}
+    </ul>
 
     <p style="margin: 0 0 14px 0;">
-      Si vous avez des machines disponibles, vous pouvez me répondre directement par e-mail ou m'appeler au <a href="tel:${safePhone}" style="color: #1a73e8; text-decoration: none;">${safePhone}</a>.
+      Dans le cadre du développement de notre activité, nous souhaitons établir des relations commerciales durables avec les entreprises, professionnels et revendeurs disposant de matériels ou de véhicules à vendre.
     </p>
 
-    <p style="margin: 0 0 20px 0;">Meilleures salutations,</p>
+    <p style="margin: 0 0 14px 0;">
+      Si vous disposez actuellement ou prochainement de matériel à céder, nous vous invitons à nous transmettre vos offres, accompagnées, si possible, de photos, de caractéristiques techniques et de vos prix de vente.
+    </p>
 
-    <!-- Native Gmail Signature -->
-    <table cellpadding="0" cellspacing="0" border="0" style="font-family: Arial, Helvetica, sans-serif; font-size: 13px; color: #202124; line-height: 1.4;">
-      <tr>
-        <td style="vertical-align: top; padding-right: 12px;">
-          <img src="cid:jimy_export_profile_pic" alt="JIMY EXPORT" width="48" height="48" style="width: 48px; height: 48px; border-radius: 50%; display: block; object-fit: cover;" />
-        </td>
-        <td style="vertical-align: top; border-left: 1px solid #dadce0; padding-left: 12px;">
-          <div style="font-weight: bold; color: #202124; font-size: 13px;">${safeName}</div>
-          <div style="color: #5f6368; font-size: 12px;">JIMY EXPORT · Négoce de camions et machines de chantier</div>
-          <div style="color: #5f6368; font-size: 12px; margin-top: 2px;">
-            <a href="tel:${safePhone}" style="color: #1a73e8; text-decoration: none;">${safePhone}</a> · <a href="mailto:${safeEmail}" style="color: #1a73e8; text-decoration: none;">${safeEmail}</a>
-          </div>
-        </td>
-      </tr>
-    </table>
+    <p style="margin: 0 0 14px 0;">
+      Nous sommes à votre disposition pour étudier vos propositions et envisager une collaboration sérieuse et durable.
+    </p>
+
+    <p style="margin: 0 0 20px 0;">
+      Dans l’attente de votre retour, nous vous remercions pour votre attention et vous prions d’agréer, Madame, Monsieur, nos salutations distinguées.
+    </p>
+
+    <p style="margin: 0 0 14px 0;">
+      Jimmy Export<br />
+      Achat – Revente – Exportation<br />
+      Berne, Suisse
+    </p>
+
+    <p style="margin: 0 0 14px 0;">
+      Téléphone : <a href="tel:${safePhone}" style="color: #1a73e8; text-decoration: none;">${safePhone}</a><br />
+      E-mail : <a href="mailto:${safeEmail}" style="color: #1a73e8; text-decoration: none;">${safeEmail}</a>
+    </p>
 
     <p style="margin: 24px 0 0 0; font-size: 11px; color: #70757a;">
       Si vous ne souhaitez plus recevoir nos messages, répondez simplement STOP.

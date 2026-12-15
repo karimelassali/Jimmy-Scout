@@ -71,7 +71,7 @@ test('2. Swiss business hours (08:30-17:00 Europe/Zurich) across CET and CEST', 
   );
 });
 
-test('3. Templates differentiate tones, localize equipment focus, and escape HTML', () => {
+test('3. Templates keep tone subjects, send Karim letter without hook/focus injection, and escape HTML', () => {
   const baseParams = {
     companyName: 'Müller Bau AG <script>alert(1)</script>',
     canton: 'ZH',
@@ -88,15 +88,11 @@ test('3. Templates differentiate tones, localize equipment focus, and escape HTM
   const frTrade = generateFrTemplate({ ...baseParams, canton: 'VD', tone: 'approachable_trade' });
 
   assert.notStrictEqual(deFormal.subject, deFastCash.subject, 'Tone must change subject');
-  assert.notStrictEqual(deFormal.body, deFastCash.body, 'Tone must change body');
-  assert.ok(
-    deFormal.body.includes('Raupenbagger'),
-    'German template must localize French equipment focus into German'
-  );
-  assert.ok(
-    itFormal.body.includes('Escavatori cingolati'),
-    'Italian template must localize French equipment focus into Italian'
-  );
+  assert.strictEqual(deFormal.body, deFastCash.body, 'Letter body is fixed regardless of tone');
+  assert.ok(deFormal.body.includes('Hydraulikbagger'), 'German letter lists its categories');
+  assert.ok(itFormal.body.includes('Escavatori idraulici'), 'Italian letter lists its categories');
+  assert.ok(!deFormal.body.includes('15–30t'), 'equipment_focus must not inject into the letter');
+  assert.ok(!deFormal.body.includes('Transport'), 'hooks must not inject into the letter');
   assert.ok(
     !deFormal.html.includes('<script>alert(1)</script>'),
     'HTML template must escape unescaped script tags'
