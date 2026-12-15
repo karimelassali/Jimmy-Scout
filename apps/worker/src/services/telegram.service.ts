@@ -14,36 +14,100 @@ export interface TelegramDealAlert {
   summary: string;
 }
 
+export interface TelegramSendResult {
+  success: boolean;
+  messageId?: number;
+  simulated?: boolean;
+  error?: string;
+  /** Recipient counts only — chat IDs are never exposed in results/logs. */
+  recipients?: { attempted: number; delivered: number; failed: number };
+  /** Per-recipient failures, identified by 1-based position, never by chat ID. */
+  recipientErrors?: string[];
+}
+
+/**
+ * TELEGRAM_CLIENT_CHAT_ID accepts one chat ID or several separated by commas
+ * (e.g. "111,222") so the résumé and deal alerts can go to more than one
+ * person. Trims whitespace, drops empties and duplicates, preserves order.
+ */
+export function parseTelegramChatIds(raw: string | undefined | null): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const part of raw.split(',')) {
+    const id = part.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  return ids;
+}
+
 export class TelegramService {
-  async sendText(text: string): Promise<{ success: boolean; messageId?: number; simulated?: boolean; error?: string }> {
+  private botToken(): string {
+    return (process.env.TELEGRAM_BOT_TOKEN ?? config.telegram.botToken ?? '').trim();
+  }
+
+  private chatIds(): string[] {
+    return parseTelegramChatIds(process.env.TELEGRAM_CLIENT_CHAT_ID ?? config.telegram.chatId);
+  }
+
+  /** Send one message to every configured recipient; success if any succeeds. */
+  private async sendToAll(text: string): Promise<TelegramSendResult> {
+    const token = this.botToken();
+    const chatIds = this.chatIds();
+    if (!token || chatIds.length === 0) {
+      return { success: false, error: 'Telegram n’est pas configuré.' };
+    }
+
+    let delivered = 0;
+    let firstMessageId: number | undefined;
+    const recipientErrors: string[] = [];
+
+    for (const [index, chatId] of chatIds.entries()) {
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          delivered += 1;
+          if (firstMessageId === undefined) firstMessageId = data.result?.message_id;
+        } else {
+          recipientErrors.push(`recipient ${index + 1}: ${data?.description || 'Telegram a refusé le message.'}`);
+        }
+      } catch (err: any) {
+        recipientErrors.push(`recipient ${index + 1}: ${err?.message || 'Connexion à Telegram impossible.'}`);
+      }
+    }
+
+    const recipients = { attempted: chatIds.length, delivered, failed: chatIds.length - delivered };
+    if (delivered > 0) {
+      return {
+        success: true,
+        messageId: firstMessageId,
+        recipients,
+        ...(recipientErrors.length > 0 ? { recipientErrors } : {}),
+      };
+    }
+    return {
+      success: false,
+      error: recipientErrors.join('; ') || 'Telegram a refusé le message.',
+      recipients,
+      recipientErrors,
+    };
+  }
+
+  async sendText(text: string): Promise<TelegramSendResult> {
     if (process.env.JIMISCOUT_STUB_EXTERNAL === 'true') {
       return { success: true, messageId: Math.floor(10000 + Math.random() * 90000), simulated: true };
     }
-    const token = config.telegram.botToken?.trim();
-    const chatId = config.telegram.chatId?.trim();
-    if (!token || !chatId) return { success: false, error: 'Telegram n’est pas configuré.' };
-    try {
-      const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
-      });
-      const data = await res.json();
-      return res.ok && data.ok
-        ? { success: true, messageId: data.result?.message_id }
-        : { success: false, error: data?.description || 'Telegram a refusé le message.' };
-    } catch (err: any) {
-      return { success: false, error: err?.message || 'Connexion à Telegram impossible.' };
-    }
+    return this.sendToAll(text);
   }
 
-  async sendDealNotification(deal: TelegramDealAlert): Promise<{
-    success: boolean;
-    messageId?: number;
-    botUsername?: string;
-    simulated?: boolean;
-    error?: string;
-  }> {
+  async sendDealNotification(deal: TelegramDealAlert): Promise<TelegramSendResult & { botUsername?: string }> {
     if (process.env.JIMISCOUT_STUB_EXTERNAL === 'true') {
       return {
         success: true,
@@ -53,10 +117,7 @@ export class TelegramService {
       };
     }
 
-    const token = config.telegram.botToken?.trim();
-    const chatId = config.telegram.chatId?.trim();
-
-    if (!token || !chatId) {
+    if (!this.botToken() || this.chatIds().length === 0) {
       return {
         success: false,
         error: 'TELEGRAM_BOT_TOKEN or TELEGRAM_CLIENT_CHAT_ID is not configured.',
@@ -102,51 +163,21 @@ export class TelegramService {
 
 🔗 <a href="${escapeHtml(deepLink)}">Ouvrir l'offre dans JimiScout CRM</a>`;
 
-    try {
-      const url = `https://api.telegram.org/bot${token}/sendMessage`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text: messageText,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        return {
-          success: false,
-          error: data?.description || 'Telegram API rejected message',
-        };
-      }
-
-      return {
-        success: true,
-        messageId: data?.result?.message_id,
-      };
-    } catch (err: any) {
-      return {
-        success: false,
-        error: err?.message || 'Network failure contacting Telegram API',
-      };
-    }
+    return this.sendToAll(messageText);
   }
 
   async verifyBot(): Promise<{
     connected: boolean;
     username?: string;
-    chatId?: string;
+    /** Number of configured recipients (chat IDs themselves are not exposed). */
+    recipientCount?: number;
     error?: string;
   }> {
     if (process.env.JIMISCOUT_STUB_EXTERNAL === 'true') {
-      return { connected: true, username: 'Jimy_scout_bot', chatId: 'stub-chat' };
+      return { connected: true, username: 'Jimy_scout_bot', recipientCount: 1 };
     }
 
-    const token = config.telegram.botToken?.trim();
-    const chatId = config.telegram.chatId?.trim();
+    const token = this.botToken();
     if (!token) {
       return { connected: false, error: 'Missing TELEGRAM_BOT_TOKEN' };
     }
@@ -157,7 +188,7 @@ export class TelegramService {
         return {
           connected: true,
           username: data.result?.username,
-          chatId,
+          recipientCount: this.chatIds().length,
         };
       }
       return { connected: false, error: data.description || 'Invalid token' };
