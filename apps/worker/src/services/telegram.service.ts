@@ -14,6 +14,44 @@ export interface TelegramDealAlert {
   summary: string;
 }
 
+export interface TelegramReplyAlert {
+  /** 'review' = vague/ambiguous reply needing a human look; 'reply' = other genuine human reply. */
+  kind: 'review' | 'reply';
+  leadId?: string;
+  companyName: string;
+  canton?: string;
+  senderName?: string;
+  senderEmail: string;
+  summary: string;
+  intent?: string;
+  machinery?: DetectedMachinery[];
+  askingPrice?: string;
+}
+
+/** Pure formatter (unit-tested): lighter alert for non-confirmed replies. */
+export function formatReplyNotification(alert: TelegramReplyAlert): string {
+  const title =
+    alert.kind === 'review' ? '👀 <b>RÉPONSE À VÉRIFIER</b>' : '💬 <b>NOUVELLE RÉPONSE</b>';
+  const machine = (alert.machinery || [])
+    .map((m) => `${m.make_model}${m.year ? ` (${m.year})` : ''}`)
+    .join(', ');
+  const price = alert.askingPrice || alert.machinery?.[0]?.asking_price;
+  const lines = [
+    title,
+    '',
+    `🏢 <b>Entreprise:</b> ${escapeHtml(alert.companyName)}${alert.canton ? ` (${escapeHtml(alert.canton)})` : ''}`,
+    `✉️ <b>De:</b> ${escapeHtml(alert.senderName ? `${alert.senderName} <${alert.senderEmail}>` : alert.senderEmail)}`,
+  ];
+  if (machine) lines.push(`🚜 <b>Matériel:</b> ${escapeHtml(machine)}`);
+  if (price) lines.push(`💰 <b>Prix:</b> ${escapeHtml(price)}`);
+  if (alert.intent) lines.push(`🏷️ <b>Type:</b> ${escapeHtml(alert.intent)}`);
+  lines.push('', `📝 <b>Résumé:</b> "${escapeHtml(alert.summary)}"`);
+  if (alert.kind === 'review') {
+    lines.push('', 'Ouvrez JimiScout → Dossiers pour vérifier cette réponse.');
+  }
+  return lines.join('\n');
+}
+
 export interface TelegramSendResult {
   success: boolean;
   messageId?: number;
@@ -164,6 +202,14 @@ export class TelegramService {
 🔗 <a href="${escapeHtml(deepLink)}">Ouvrir l'offre dans JimiScout CRM</a>`;
 
     return this.sendToAll(messageText);
+  }
+
+  /** Alert for genuine replies that are not confirmed hot deals. Goes to all recipients. */
+  async sendReplyNotification(alert: TelegramReplyAlert): Promise<TelegramSendResult> {
+    if (process.env.JIMISCOUT_STUB_EXTERNAL === 'true') {
+      return { success: true, messageId: Math.floor(10000 + Math.random() * 90000), simulated: true };
+    }
+    return this.sendToAll(formatReplyNotification(alert));
   }
 
   async verifyBot(): Promise<{

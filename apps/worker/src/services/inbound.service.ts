@@ -84,6 +84,35 @@ export function matchCompanyFromSubject(
   );
 }
 
+/**
+ * Which Telegram alert a reply gets. Karim's rule (16 Dec 2026): alert on
+ * EVERY genuine human reply — a vague seller reply must not sit silently in
+ * the review inbox. Only non-human noise stays silent: bounces/DSN (handled
+ * before analysis), auto-replies (OUT_OF_OFFICE), opt-outs (UNSUBSCRIBE) and
+ * IRRELEVANT spam/newsletters.
+ */
+export type ReplyAlertKind = 'deal' | 'review' | 'reply' | 'none';
+
+export function replyAlertKind(analysis: {
+  intent?: string;
+  needs_review?: boolean;
+  machinery_detected?: unknown[];
+}): ReplyAlertKind {
+  switch (analysis.intent) {
+    case 'HOT_LEAD':
+      return !analysis.needs_review && (analysis.machinery_detected || []).length > 0
+        ? 'deal'
+        : 'review';
+    case 'NEEDS_REVIEW':
+      return 'review';
+    case 'NOT_INTERESTED':
+      return 'reply';
+    default:
+      // UNSUBSCRIBE, OUT_OF_OFFICE, IRRELEVANT, unknown: no alert.
+      return 'none';
+  }
+}
+
 export class InboundProcessingService {
   async processInboundMessage(
     params: ProcessInboundEmailInput
@@ -283,11 +312,27 @@ export class InboundProcessingService {
             last_contacted_at: new Date().toISOString(),
           });
         }
+        // Genuine human reply ("no machines right now"): Karim wants a ping
+        // on every reply, even a decline. No lead exists to stamp, and the
+        // atomic message claim above prevents double-alerting on reprocess.
+        const telegramResult = await telegramService
+          .sendReplyNotification({
+            kind: 'reply',
+            companyName,
+            canton,
+            senderName: analysis.contact_name || undefined,
+            senderEmail,
+            summary: analysis.french_summary,
+            intent: analysis.intent,
+            machinery: analysis.machinery_detected || [],
+          })
+          .catch((err: any) => ({ success: false, error: err?.message || 'Telegram failed' }));
         await supabaseDataService.completeInboundMessage(messageKey, null);
         return {
           status: 'not_interested_cooldown',
           analysis,
           lead: null,
+          telegram: telegramResult,
           isDuplicate: false,
           messageKey,
         };
@@ -350,11 +395,43 @@ export class InboundProcessingService {
       });
 
       if (isReviewInbox) {
+        // Vague/ambiguous seller reply: still alert (Karim, 16 Dec 2026 —
+        // "alert me on every reply"). Previously this returned silently and
+        // nobody knew until they opened the app. Dedupe: the atomic message
+        // claim prevents reprocessing; telegram_notified_at records the send.
+        const telegramResult = createdLead.telegram_notified_at
+          ? { success: true, alreadyNotified: true }
+          : await telegramService
+              .sendReplyNotification({
+                kind: 'review',
+                leadId: createdLead.id,
+                companyName,
+                canton,
+                senderName: analysis.contact_name || undefined,
+                senderEmail,
+                summary: analysis.french_summary,
+                intent: analysis.intent,
+                machinery: analysis.machinery_detected || [],
+                askingPrice: analysis.machinery_detected?.[0]?.asking_price || undefined,
+              })
+              .catch((err: any) => ({ success: false, error: err?.message || 'Telegram failed' }));
+        if (!(telegramResult as any).alreadyNotified) {
+          await supabaseDataService.updateLead(createdLead.id, {
+            telegram_notified_at: telegramResult.success ? new Date().toISOString() : null,
+            telegram_error: telegramResult.success
+              ? null
+              : (telegramResult as any).error || 'Telegram failed',
+          });
+        }
+        await webPushService.notifyNewLead(createdLead).catch((error) =>
+          console.warn('[Web Push] Could not notify about review reply:', error?.message || error)
+        );
         await supabaseDataService.completeInboundMessage(messageKey, createdLead.id);
         return {
           status: 'needs_review',
           analysis,
           lead: createdLead,
+          telegram: telegramResult,
           isDuplicate: false,
           messageKey,
         };
