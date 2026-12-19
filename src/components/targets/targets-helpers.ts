@@ -176,3 +176,44 @@ export function getCompanyInitials(name: string): string {
     .map((w) => w[0].toUpperCase())
     .join('');
 }
+
+/**
+ * Precise Google Maps directions URL for a company (Karim, 19 Dec 2026:
+ * a button next to each company opening the route to it, and it must be
+ * precise). Destination is the company name plus its full street address
+ * when Jimmy has it — name + address makes Maps resolve the exact place,
+ * not just the town. Without a street address it falls back to
+ * name + postal code/city (Maps still resolves the business), then canton.
+ * No origin: Maps routes from the user's current location.
+ */
+export function getCompanyMapsUrl(company: Company): string {
+  const parts: string[] = [company.name.trim()];
+  const address = (company.address || '').trim();
+  const postalCity = [company.postal_code, company.city].filter(Boolean).join(' ').trim();
+  if (address) {
+    parts.push(address);
+    // Stored addresses often already end with "6472 Erstfeld"; only add
+    // postal/city when the address does not already carry them.
+    const addressLower = address.toLowerCase();
+    const postalMissing = company.postal_code && !address.includes(company.postal_code);
+    const cityMissing = company.city && !addressLower.includes(company.city.toLowerCase());
+    if (postalCity && (postalMissing || cityMissing)) parts.push(postalCity);
+  } else if (postalCity) {
+    parts.push(postalCity);
+  } else if (company.canton) {
+    parts.push(`canton ${company.canton}`);
+  }
+  parts.push('Suisse');
+  const destination = encodeURIComponent(parts.join(', '));
+  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving`;
+}
+
+/** Human-readable precise address line for the expanded company card. */
+export function getCompanyAddressLine(company: Company): string | null {
+  const address = (company.address || '').trim();
+  const postalCity = [company.postal_code, company.city].filter(Boolean).join(' ').trim();
+  if (address && postalCity && !address.toLowerCase().includes(postalCity.toLowerCase())) {
+    return `${address}, ${postalCity}`;
+  }
+  return address || postalCity || null;
+}
