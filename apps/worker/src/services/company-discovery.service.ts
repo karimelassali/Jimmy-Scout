@@ -8,6 +8,9 @@ import {
   DiscoverySchedulerStatus,
 } from '@/packages/types/src/database.ts';
 import { supabaseDataService } from './supabase.service.ts';
+import { extractLogoUrl, logoSourceWebsite } from './company-logo.ts';
+
+export { extractLogoUrl, logoSourceWebsite, normalizeLogoUrl } from './company-logo.ts';
 
 interface PlaceCandidate {
   id: string;
@@ -180,8 +183,12 @@ async function findPublicBusinessEmail(website: string): Promise<{
   email: string | null;
   evidenceUrl: string | null;
   text: string;
+  logoUrl: string | null;
 }> {
   const first = await fetchPublicHtml(website);
+  // The homepage declares the real logo; grab it in the same scrape that
+  // hunts the email so fetched companies arrive with their logo attached.
+  let logoUrl = extractLogoUrl(first.html, first.url.toString());
   const host = first.url.hostname.toLowerCase().replace(/^www\./, '');
   let emails = extractEmails(first.html);
   let evidenceUrl = emails.length ? first.url.toString() : null;
@@ -193,6 +200,7 @@ async function findPublicBusinessEmail(website: string): Promise<{
         const contact = await fetchPublicHtml(link);
         const found = extractEmails(contact.html);
         combinedText += ` ${contact.html.replace(/<[^>]+>/g, ' ').slice(0, 12_000)}`;
+        if (!logoUrl) logoUrl = extractLogoUrl(contact.html, contact.url.toString());
         if (found.length) {
           emails = found;
           evidenceUrl = contact.url.toString();
@@ -202,7 +210,7 @@ async function findPublicBusinessEmail(website: string): Promise<{
     }
   }
 
-  return { email: selectBestEmail(emails, host), evidenceUrl, text: combinedText };
+  return { email: selectBestEmail(emails, host), evidenceUrl, text: combinedText, logoUrl };
 }
 
 /** True when the email literally appears in the page HTML (obfuscations decoded). */
@@ -228,22 +236,26 @@ export function emailAppearsInHtml(html: string, email: string): boolean {
 export async function verifyEmailOnPage(
   sourceUrl: string,
   email: string
-): Promise<{ found: boolean; evidenceUrl: string | null; text: string }> {
+): Promise<{ found: boolean; evidenceUrl: string | null; text: string; logoUrl: string | null }> {
   const first = await fetchPublicHtml(sourceUrl);
   let text = first.html.replace(/<[^>]+>/g, ' ').slice(0, 20_000);
+  // Same scrape, second prize: the logo declared on the evidence page.
+  // Evidence pages are often /contact, whose header still carries the logo.
+  let logoUrl = extractLogoUrl(first.html, first.url.toString());
   if (emailAppearsInHtml(first.html, email)) {
-    return { found: true, evidenceUrl: first.url.toString(), text };
+    return { found: true, evidenceUrl: first.url.toString(), text, logoUrl };
   }
   for (const link of extractContactLinks(first.html, first.url)) {
     try {
       const contact = await fetchPublicHtml(link);
       text += ` ${contact.html.replace(/<[^>]+>/g, ' ').slice(0, 12_000)}`;
+      if (!logoUrl) logoUrl = extractLogoUrl(contact.html, contact.url.toString());
       if (emailAppearsInHtml(contact.html, email)) {
-        return { found: true, evidenceUrl: contact.url.toString(), text };
+        return { found: true, evidenceUrl: contact.url.toString(), text, logoUrl };
       }
     } catch {}
   }
-  return { found: false, evidenceUrl: null, text };
+  return { found: false, evidenceUrl: null, text, logoUrl };
 }
 
 /**
@@ -549,12 +561,14 @@ export class CompanyDiscoveryService {
         let email = place.stubEmail || null;
         let evidenceUrl: string | null = place.stubEmail ? place.website || null : null;
         let websiteText = '';
+        let logoUrl: string | null = null;
         if (!email && place.website) {
           try {
             const found = await findPublicBusinessEmail(place.website);
             email = found.email;
             evidenceUrl = found.evidenceUrl;
             websiteText = found.text;
+            logoUrl = found.logoUrl;
           } catch {}
         }
         const relevance = relevanceScore(place, websiteText);
@@ -604,6 +618,7 @@ export class CompanyDiscoveryService {
           phone: place.phone || null,
           domain: host,
           website: place.website || null,
+          logo_url: logoUrl,
           email_source_url: evidenceUrl,
           source,
           source_id: place.id,
@@ -617,7 +632,7 @@ export class CompanyDiscoveryService {
         ready++;
         await supabaseDataService.addDiscoveryRecord({
           source, source_id: place.id, company_id: company.id, company_name: place.name,
-          canton: cantonCode, website: place.website || null, email, phone: place.phone || null,
+          canton: cantonCode, website: place.website || null, logo_url: logoUrl, email, phone: place.phone || null,
           address: place.address || null, status: 'ready', confidence: relevance.score,
           reason: relevance.reason, evidence_url: evidenceUrl, query,
         });
@@ -664,6 +679,121 @@ export class CompanyDiscoveryService {
     if (this.timerHandle) clearInterval(this.timerHandle);
     this.timerHandle = null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Logo backfill for companies already in Targets (19 Dec 2026, Karim: "even
+// the current ones should get theirs"). Scrapes each missing-logo firm's own
+// website with the same SSRF-safe fetcher, saves the declared logo, and
+// falls back to the site's own /favicon.ico when the homepage declares
+// nothing usable. Bounded concurrency, one run at a time, failures are
+// counted and retried on a later trigger — never fatal, never touches
+// outreach/settings, and a firm that already has a logo is never re-scraped.
+// ---------------------------------------------------------------------------
+
+export interface LogoBackfillResult {
+  status: 'completed' | 'busy';
+  checked: number;
+  updated: number;
+  failed: number;
+  skipped: number;
+  remaining: number;
+}
+
+let logoBackfillRunning = false;
+let logoBackfillLastRunAt = 0;
+
+async function fetchFaviconFallback(website: string): Promise<string | null> {
+  try {
+    const origin = new URL(website).origin;
+    const url = await assertPublicUrl(`${origin}/favicon.ico`);
+    const response = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(8_000),
+      headers: {
+        Accept: 'image/*',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      },
+    });
+    const contentType = response.headers.get('content-type') || '';
+    // Drain/cancel the body: we only need existence, not the bytes.
+    try { await response.body?.cancel(); } catch {}
+    if (response.ok && (contentType.startsWith('image/') || contentType.includes('icon'))) {
+      return url.toString();
+    }
+  } catch {}
+  return null;
+}
+
+export async function backfillMissingCompanyLogos(
+  options: { limit?: number; concurrency?: number } = {}
+): Promise<LogoBackfillResult> {
+  if (logoBackfillRunning) {
+    return { status: 'busy', checked: 0, updated: 0, failed: 0, skipped: 0, remaining: 0 };
+  }
+  logoBackfillRunning = true;
+  logoBackfillLastRunAt = Date.now();
+  const limit = Math.max(1, Math.min(500, options.limit ?? 200));
+  const concurrency = Math.max(1, Math.min(6, options.concurrency ?? 3));
+  let checked = 0;
+  let updated = 0;
+  let failed = 0;
+  let skipped = 0;
+  try {
+    const companies = await supabaseDataService.getCompanies();
+    const missing = companies.filter((c) => !c.logo_url);
+    const queue = missing.slice(0, limit);
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < queue.length) {
+        const company = queue[cursor++];
+        const website = logoSourceWebsite(company);
+        if (!website) {
+          skipped++;
+          continue;
+        }
+        checked++;
+        try {
+          const page = await fetchPublicHtml(website);
+          const logoUrl =
+            extractLogoUrl(page.html, page.url.toString()) ||
+            (await fetchFaviconFallback(page.url.toString()));
+          if (!logoUrl) {
+            failed++;
+            continue;
+          }
+          await supabaseDataService.updateCompany(company.id, { logo_url: logoUrl });
+          updated++;
+        } catch {
+          failed++;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    const remaining = Math.max(0, missing.length - updated);
+    console.log(
+      `[Logos] Backfill: ${checked} scraped, ${updated} logos saved, ${failed} no logo found, ${skipped} no website, ${remaining} still missing.`
+    );
+    return { status: 'completed', checked, updated, failed, skipped, remaining };
+  } finally {
+    logoBackfillRunning = false;
+  }
+}
+
+/**
+ * Fire-and-forget trigger for request/startup paths: runs the backfill in
+ * the background at most once per `minIntervalMs`, only when some company
+ * actually lacks a logo. Opening Targets is enough to heal old rows.
+ */
+export function maybeBackfillMissingCompanyLogos(minIntervalMs = 30 * 60_000): void {
+  if (logoBackfillRunning) return;
+  if (Date.now() - logoBackfillLastRunAt < minIntervalMs) return;
+  logoBackfillLastRunAt = Date.now();
+  void (async () => {
+    const companies = await supabaseDataService.getCompanies();
+    if (!companies.some((c) => !c.logo_url && logoSourceWebsite(c))) return;
+    await backfillMissingCompanyLogos();
+  })().catch((error) => console.warn('[Logos] Backfill trigger failed:', error?.message));
 }
 
 export const companyDiscoveryService = new CompanyDiscoveryService();

@@ -26,10 +26,13 @@ import { supabaseDataService } from './apps/worker/src/services/supabase.service
 import { inboundService } from './apps/worker/src/services/inbound.service.ts';
 import { outboundScheduler } from './apps/worker/src/services/outbound-scheduler.service.ts';
 import {
+  backfillMissingCompanyLogos,
   companyDiscoveryService,
+  maybeBackfillMissingCompanyLogos,
   verifyCompanyWithZefix,
   verifyEmailOnPage,
 } from './apps/worker/src/services/company-discovery.service.ts';
+import { normalizeLogoUrl } from './apps/worker/src/services/company-logo.ts';
 import {
   AgentCandidate,
   AgentSnapshot,
@@ -406,6 +409,7 @@ app.get('/api/health', async (_req, res) => {
       daily_limit: settings.daily_limit,
       leads_count: leads.length,
       companies_count: companies.length,
+      companies_with_logo_count: companies.filter((c) => c.logo_url).length,
       logs_count: logs.length,
       sql_ready: schemaCheck.sqlReady,
       storage_mode: supabaseDataService.getStorageMode(),
@@ -487,10 +491,15 @@ app.get('/api/sql-migration', (_req, res) => {
       __dirname,
       'supabase/migrations/20261102010000_company_discovery.sql'
     );
+    const logoPath = path.resolve(
+      __dirname,
+      'supabase/migrations/20261219000000_company_logo.sql'
+    );
     const sqlParts: string[] = [];
     if (fs.existsSync(initPath)) sqlParts.push(fs.readFileSync(initPath, 'utf-8'));
     if (fs.existsSync(repairPath)) sqlParts.push(fs.readFileSync(repairPath, 'utf-8'));
     if (fs.existsSync(discoveryPath)) sqlParts.push(fs.readFileSync(discoveryPath, 'utf-8'));
+    if (fs.existsSync(logoPath)) sqlParts.push(fs.readFileSync(logoPath, 'utf-8'));
     res.json({ sql: sqlParts.join('\n\n') });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to read SQL migration files' });
@@ -1010,9 +1019,25 @@ app.delete('/api/equipment/:id', async (req, res) => {
 app.get('/api/companies', async (_req, res) => {
   try {
     const companies = await supabaseDataService.getCompanies();
+    // Heal old rows in the background: any fetched company still missing
+    // its logo gets scraped from its own website (throttled, non-blocking;
+    // the next refresh shows the logos that landed).
+    maybeBackfillMissingCompanyLogos();
     res.json(companies);
   } catch (err: any) {
     res.status(500).json({ error: err?.message });
+  }
+});
+
+// Manual logo backfill for companies already in Targets (admin session).
+// The same backfill also runs automatically at startup and, throttled,
+// when the companies list is opened.
+app.post('/api/companies/backfill-logos', async (_req, res) => {
+  try {
+    const result = await backfillMissingCompanyLogos();
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Logo backfill failed' });
   }
 });
 
@@ -1032,6 +1057,8 @@ app.post('/api/companies', async (req, res) => {
       language,
       notes,
       source,
+      website,
+      logo_url,
       confidence,
       verified_email,
       stock_status,
@@ -1063,6 +1090,8 @@ app.post('/api/companies', async (req, res) => {
       city: city ? String(city).trim() : null,
       notes: notes ? String(notes).trim() : null,
       source: source || 'manual',
+      website: website ? String(website).trim() : null,
+      logo_url: normalizeLogoUrl(logo_url ? String(logo_url) : null),
       confidence: typeof confidence === 'number' ? confidence : 1.0,
       verified_email:
         typeof verified_email === 'boolean'
@@ -1105,6 +1134,9 @@ app.patch('/api/companies/:id', async (req, res) => {
     if ('postal_code' in body) patch.postal_code = body.postal_code ? String(body.postal_code).trim() : null;
     if ('city' in body) patch.city = body.city ? String(body.city).trim() : null;
     if ('notes' in body) patch.notes = body.notes ? String(body.notes).trim() : null;
+    if ('website' in body) patch.website = body.website ? String(body.website).trim() : null;
+    if ('logo_url' in body)
+      patch.logo_url = body.logo_url ? normalizeLogoUrl(String(body.logo_url)) : null;
     if (typeof body.unsubscribed === 'boolean') patch.unsubscribed = body.unsubscribed;
     if (
       body.stock_status === 'unknown' ||
@@ -1212,7 +1244,9 @@ app.post('/api/companies/import-csv', async (req, res) => {
         const city = r.city || r.ville || r.ort || '';
         const postalCode = r.postal_code || r.npa || r.plz || r.zip || '';
         const address = r.address || r.adresse || r.strasse || '';
-        const domain = r.domain || r.website || r.site || '';
+        const domain = r.domain || '';
+        const website = r.website || r.site || '';
+        const logoUrl = r.logo_url || r.logo || '';
         const notes = r.notes || r.remarques || r.notizen || '';
         const languageRaw = (r.language || r.langue || r.sprache || '').toLowerCase().trim();
 
@@ -1234,6 +1268,8 @@ app.post('/api/companies/import-csv', async (req, res) => {
           }),
           phone: phone ? phone.trim() : null,
           domain: domain ? domain.trim() : null,
+          website: website ? website.trim() : null,
+          logo_url: normalizeLogoUrl(logoUrl ? logoUrl.trim() : null),
           industry: 'civil_engineering',
           contact_person: contactPerson ? contactPerson.trim() : null,
           address: address ? address.trim() : null,
@@ -1276,6 +1312,8 @@ app.get('/api/companies/export-csv', async (_req, res) => {
       'City',
       'Address',
       'Domain',
+      'Website',
+      'Logo URL',
       'Stock Status',
       'Unsubscribed',
       'Last Contacted At',
@@ -1293,6 +1331,8 @@ app.get('/api/companies/export-csv', async (_req, res) => {
       sanitizeCsvCell(c.city || ''),
       sanitizeCsvCell(c.address || ''),
       sanitizeCsvCell(c.domain || ''),
+      sanitizeCsvCell(c.website || ''),
+      sanitizeCsvCell(c.logo_url || ''),
       sanitizeCsvCell(c.stock_status || 'unknown'),
       sanitizeCsvCell(c.unsubscribed ? 'true' : 'false'),
       sanitizeCsvCell(c.last_contacted_at || ''),
@@ -2071,6 +2111,9 @@ export async function startServer() {
     outboundScheduler.startDaemonLoop(60_000);
     agentOrchestrator.startDaemonLoop(60_000);
     companyDiscoveryService.startDaemonLoop(5 * 60_000);
+    // Existing fetched companies get their logos too: scrape any missing
+    // one from its own website shortly after boot (background, bounded).
+    setTimeout(() => maybeBackfillMissingCompanyLogos(0), 15_000).unref?.();
     imapService.startPolling(async (raw) => {
       console.log(`[Server:IMAP] Incoming message detected from ${raw.senderEmail}`);
       await inboundService.processInboundMessage({

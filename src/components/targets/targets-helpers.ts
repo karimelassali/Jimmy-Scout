@@ -126,3 +126,53 @@ export function filterPool(pool: PoolCompany[], search: string): PoolCompany[] {
     return haystack.includes(q);
   });
 }
+
+const GENERIC_EMAIL_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'hotmail.com', 'outlook.com', 'live.com',
+  'yahoo.com', 'yahoo.fr', 'icloud.com', 'me.com', 'gmx.ch', 'gmx.net',
+  'bluewin.ch', 'sunrise.ch', 'proton.me', 'protonmail.com',
+]);
+
+function companyDomain(company: Company): string | null {
+  const fromValue = (value?: string | null): string | null => {
+    if (!value) return null;
+    const raw = value.trim().toLowerCase();
+    const host = (raw.includes('@') ? raw.split('@').pop() || '' : raw)
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .split(/[/?#]/)[0]
+      .split(':')[0];
+    return host && host.includes('.') && !GENERIC_EMAIL_DOMAINS.has(host) ? host : null;
+  };
+  return fromValue(company.domain) || fromValue(company.website) || fromValue(company.email);
+}
+
+/**
+ * Logo sources for a fetched company, best first: the real logo scraped
+ * from its own website (stored logo_url), then its site favicon as a
+ * stand-in while the backfill has not landed yet. Empty = show initials.
+ */
+export function getCompanyLogoSources(company: Company): string[] {
+  const sources: string[] = [];
+  const stored = (company.logo_url || '').trim();
+  if (/^https?:\/\//i.test(stored)) sources.push(stored);
+  const domain = companyDomain(company);
+  if (domain) {
+    const favicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=256`;
+    if (!sources.includes(favicon)) sources.push(favicon);
+  }
+  return sources;
+}
+
+/** Initials shown when a company has no usable logo image. */
+export function getCompanyInitials(name: string): string {
+  const words = name
+    .replace(/\b(AG|SA|Sàrl|Sarl|GmbH|Snc|SAS|Holding|Group|Groupe)\b/gi, ' ')
+    .split(/[^A-Za-zÀ-ÿ0-9]+/)
+    .filter(Boolean);
+  if (!words.length) return '?';
+  return words
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+}
