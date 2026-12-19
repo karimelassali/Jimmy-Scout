@@ -163,3 +163,30 @@ test('agent submit stores Monty logo, else Jimmy evidence-page logo', async () =
   assert.equal(badLogo.accepted, 1);
   assert.equal(added[2].logo_url, 'https://nouvelle.ch/evidence-logo.png');
 });
+
+test('platform/directory marks are not company logos (GAMMA + Vaud, 19 Dec 2026)', () => {
+  // Wix default favicon and local.ch directory logo must never be stored.
+  assert.equal(
+    extractLogoUrl(
+      '<link rel="icon" href="https://static.parastorage.com/client/pfavico.ico">',
+      'https://www.gamma-bau.ch/'
+    ),
+    null
+  );
+  assert.equal(
+    extractLogoUrl(
+      '<img class="logo" src="https://www.local.ch/img/local_logo_48x48.svg">',
+      'https://yellow.local.ch/d/abc'
+    ),
+    null
+  );
+  // A directory listing is not the firm's site: scrape its email domain.
+  assert.equal(
+    logoSourceWebsite({
+      website: 'https://yellow.local.ch/d/abc',
+      domain: 'yellow.local.ch',
+      email: 'contact@vauddetartrage.com',
+    }),
+    'https://vauddetartrage.com'
+  );
+});

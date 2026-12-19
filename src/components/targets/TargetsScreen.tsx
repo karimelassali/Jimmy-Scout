@@ -113,7 +113,7 @@ const CompanyLogo: React.FC<{
         loading="lazy"
         referrerPolicy="no-referrer"
         onError={() => setSourceIndex((i) => i + 1)}
-        className="max-h-full max-w-full object-contain"
+        className="max-h-full max-w-full object-contain [filter:drop-shadow(0_0_1.5px_rgba(11,34,64,0.65))]"
       />
     </button>
   );
@@ -1126,7 +1126,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                 src={expandedLogo.src}
                 alt={`Logo ${expandedLogo.company.name}`}
                 referrerPolicy="no-referrer"
-                className="max-h-[60vh] w-auto max-w-full object-contain"
+                className="max-h-[60vh] w-auto max-w-full object-contain [filter:drop-shadow(0_0_2px_rgba(11,34,64,0.55))]"
               />
             </div>
             {expandedLogo.company.website && (
