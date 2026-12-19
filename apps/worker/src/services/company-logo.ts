@@ -19,6 +19,10 @@ const REJECT_HINTS = [
   'whatsapp', 'partner', 'sponsor', 'payment', 'visa', 'mastercard',
   'paypal', 'twint', 'flag', 'canton', 'spacer', 'pixel', 'tracking',
   'loader', 'spinner', 'placeholder', 'avatar', 'badge',
+  // Platform/directory marks are not the company's logo: Wix's default
+  // favicon (pfavico) and Swiss directory logos (local.ch/search.ch)
+  // showed up as "logos" for GAMMA AG Bau and Vaud Détartrage, 19 Dec 2026.
+  'pfavico', 'local.ch', 'search.ch',
 ];
 
 function decodeEntities(value: string): string {
@@ -182,6 +186,12 @@ const GENERIC_EMAIL_DOMAINS = new Set([
  * its domain, else its business-email domain (never a generic mailbox
  * provider — gmail.com's logo is not the company's).
  */
+const DIRECTORY_HOSTS = ['local.ch', 'search.ch', 'yellow.local.ch'];
+
+function isDirectoryHost(host: string): boolean {
+  return DIRECTORY_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
 export function logoSourceWebsite(company: {
   website?: string | null;
   domain?: string | null;
@@ -190,7 +200,12 @@ export function logoSourceWebsite(company: {
   const website = String(company.website || '').trim();
   if (website) {
     const withScheme = /^https?:\/\//i.test(website) ? website : `https://${website}`;
-    if (normalizeLogoUrl(withScheme)) return withScheme;
+    // A directory listing (local.ch…) is not the company's own site:
+    // scraping it yields the directory's logo. Fall through to the
+    // business-email domain, which is the firm's real site.
+    let host = '';
+    try { host = new URL(withScheme).hostname.toLowerCase().replace(/^www\./, ''); } catch {}
+    if (host && !isDirectoryHost(host) && normalizeLogoUrl(withScheme)) return withScheme;
   }
   const domain = String(company.domain || '')
     .trim()
@@ -198,7 +213,7 @@ export function logoSourceWebsite(company: {
     .replace(/^https?:\/\//, '')
     .replace(/^www\./, '')
     .split(/[/?#]/)[0];
-  if (domain && domain.includes('.') && !GENERIC_EMAIL_DOMAINS.has(domain)) {
+  if (domain && domain.includes('.') && !GENERIC_EMAIL_DOMAINS.has(domain) && !isDirectoryHost(domain)) {
     return `https://${domain}`;
   }
   const emailDomain = String(company.email || '').trim().toLowerCase().split('@')[1];
