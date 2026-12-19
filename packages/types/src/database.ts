@@ -60,6 +60,8 @@ export interface Company {
   source?: string | null;
   source_id?: string | null;
   website?: string | null;
+  /** Real logo scraped from the company's own website (see company-logo.ts). */
+  logo_url?: string | null;
   email_source_url?: string | null;
   discovered_at?: string | null;
   confidence?: number | null;
@@ -191,6 +193,7 @@ export interface DiscoveryRecord {
   company_name: string;
   canton: string;
   website?: string | null;
+  logo_url?: string | null;
   email?: string | null;
   phone?: string | null;
   address?: string | null;

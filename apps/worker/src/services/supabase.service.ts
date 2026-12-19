@@ -180,6 +180,7 @@ export class SupabaseDataService {
   private sqlTablesAvailable: boolean | null = null;
   private extendedSqlColumnsAvailable: boolean | null = null;
   private discoverySqlAvailable: boolean | null = null;
+  private logoSqlAvailable: boolean | null = null;
   private cachedState: PersistedState | null = null;
   private stateLoadPromise: Promise<PersistedState> | null = null;
 
@@ -236,6 +237,7 @@ export class SupabaseDataService {
     this.sqlTablesAvailable = false;
     this.extendedSqlColumnsAvailable = false;
     this.discoverySqlAvailable = false;
+    this.logoSqlAvailable = false;
     this.cachedState = {
       settings: this.getDefaultSettings(),
       companies: [],
@@ -314,6 +316,7 @@ export class SupabaseDataService {
     sqlReady: boolean;
     extendedSqlReady: boolean;
     discoverySqlReady: boolean;
+    logoSqlReady: boolean;
     tables: Record<string, boolean>;
     error?: string;
   }> {
@@ -321,10 +324,12 @@ export class SupabaseDataService {
       this.sqlTablesAvailable = false;
       this.extendedSqlColumnsAvailable = false;
       this.discoverySqlAvailable = false;
+    this.logoSqlAvailable = false;
       return {
         sqlReady: false,
         extendedSqlReady: false,
         discoverySqlReady: false,
+        logoSqlReady: false,
         tables: {
           agent_settings: false,
           companies: false,
@@ -336,7 +341,7 @@ export class SupabaseDataService {
       };
     }
 
-    const [settingsRes, companiesRes, logsRes, leadsRes, extRes, discoveryRes, discoverySettingsRes] = await Promise.all([
+    const [settingsRes, companiesRes, logsRes, leadsRes, extRes, discoveryRes, discoverySettingsRes, logoRes] = await Promise.all([
       this.client.from('agent_settings').select('id').limit(1),
       this.client.from('companies').select('id').limit(1),
       this.client.from('outbound_logs').select('id').limit(1),
@@ -344,6 +349,9 @@ export class SupabaseDataService {
       this.client.from('outbound_logs').select('id, full_body, recipient_email').limit(1),
       this.client.from('discovery_records').select('id').limit(1),
       this.client.from('agent_settings').select('id, discovery_active, outreach_active').limit(1),
+      // Logo column probe (migration 20261219000000): until it is applied,
+      // logo_url lives in the state file only and SQL writes omit it.
+      this.client.from('companies').select('id, logo_url').limit(1),
     ]);
 
     const tables = {
@@ -361,10 +369,12 @@ export class SupabaseDataService {
       tables.inbound_leads;
     const extendedSqlReady = sqlReady && !extRes.error;
     const discoverySqlReady = sqlReady && !discoveryRes.error && !discoverySettingsRes.error;
+    const logoSqlReady = sqlReady && !logoRes.error;
 
     this.sqlTablesAvailable = sqlReady;
     this.extendedSqlColumnsAvailable = extendedSqlReady;
     this.discoverySqlAvailable = discoverySqlReady;
+    this.logoSqlAvailable = logoSqlReady;
 
     const firstError =
       settingsRes.error?.message ||
@@ -376,6 +386,7 @@ export class SupabaseDataService {
       sqlReady,
       extendedSqlReady,
       discoverySqlReady,
+      logoSqlReady,
       tables,
       error: firstError,
     };
@@ -910,6 +921,7 @@ export class SupabaseDataService {
             source: sqlComp.source ?? localComp?.source ?? 'manual',
             source_id: sqlComp.source_id ?? localComp?.source_id ?? null,
             website: sqlComp.website ?? localComp?.website ?? null,
+            logo_url: sqlComp.logo_url ?? localComp?.logo_url ?? null,
             email_source_url:
               sqlComp.email_source_url ?? localComp?.email_source_url ?? null,
             discovered_at: sqlComp.discovered_at ?? localComp?.discovered_at ?? null,
@@ -1037,6 +1049,7 @@ export class SupabaseDataService {
       source: company.source || existing?.source || 'manual',
       source_id: company.source_id?.trim() ?? existing?.source_id ?? null,
       website: company.website?.trim() ?? existing?.website ?? null,
+      logo_url: company.logo_url?.trim() ?? existing?.logo_url ?? null,
       email_source_url:
         company.email_source_url?.trim() ?? existing?.email_source_url ?? null,
       discovered_at: company.discovered_at ?? existing?.discovered_at ?? null,
@@ -1078,6 +1091,7 @@ export class SupabaseDataService {
           discovered_at: record.discovered_at,
         });
       }
+      if (this.logoSqlAvailable) sqlRow.logo_url = record.logo_url;
       const { error } = await this.client
         .from('companies')
         .upsert(sqlRow, { onConflict: 'email' });
@@ -1211,6 +1225,10 @@ export class SupabaseDataService {
       if (patch.unsubscribed !== undefined) sqlPatch.unsubscribed = updated.unsubscribed;
       if (patch.last_contacted_at !== undefined)
         sqlPatch.last_contacted_at = updated.last_contacted_at;
+      if (patch.logo_url !== undefined && this.logoSqlAvailable)
+        sqlPatch.logo_url = updated.logo_url ?? null;
+      if (patch.website !== undefined && this.discoverySqlAvailable)
+        sqlPatch.website = updated.website ?? null;
 
       if (Object.keys(sqlPatch).length > 0) {
         const { error } = await this.client.from('companies').update(sqlPatch).eq('id', id);
@@ -2092,7 +2110,9 @@ export class SupabaseDataService {
       state.discovery_records = state.discovery_records.slice(0, 2000);
     }
     if (this.client && (await this.isSqlReady()) && this.discoverySqlAvailable) {
-      const { error } = await this.client.from('discovery_records').insert(saved);
+      const sqlRecord: Record<string, unknown> = { ...saved };
+      if (!this.logoSqlAvailable) delete sqlRecord.logo_url;
+      const { error } = await this.client.from('discovery_records').insert(sqlRecord);
       if (error) console.warn('[Supabase] SQL discovery record insert warning:', error.message);
     }
     await this.saveStorageState(state);

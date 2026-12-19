@@ -9,6 +9,7 @@ import {
 import { SWISS_CANTON_CODES, normalizeCantonCode } from '@/packages/types/src/swiss.ts';
 import { getLanguageForCanton, getSwissDayKey, isSameSwissDay } from '../scheduler.ts';
 import { relevanceScore } from './company-discovery.service.ts';
+import { normalizeLogoUrl } from './company-logo.ts';
 
 // Monty ↔ Jimmy Agent API (spec: monty-jimmy-agent-api-spec.md, 15 Dec 2026).
 // Pure logic + submit pipeline with injected deps, so everything here is
@@ -29,6 +30,8 @@ export interface AgentCandidate {
   postal_code?: string | null;
   address?: string | null;
   website?: string | null;
+  /** Real logo URL scraped from the company's own site (absolute http(s)). */
+  logo_url?: string | null;
   domain?: string | null;
   email?: string | null;
   phone?: string | null;
@@ -187,6 +190,9 @@ export interface AgentBriefing {
   rules: {
     business_email_only: boolean;
     evidence_url_required: boolean;
+    /** Monty should submit logo_url per candidate; Jimmy also extracts one
+        from the evidence page when it is missing. */
+    logo_url_requested: boolean;
     max_submit_per_run: number;
     max_check_per_call: number;
     cooldown_days: number;
@@ -287,6 +293,7 @@ export function buildBriefing(snapshot: AgentSnapshot, now = new Date()): AgentB
     rules: {
       business_email_only: true,
       evidence_url_required: true,
+      logo_url_requested: true,
       max_submit_per_run: MAX_SUBMIT_CANDIDATES,
       max_check_per_call: MAX_CHECK_CANDIDATES,
       cooldown_days: COOLDOWN_DAYS,
@@ -474,7 +481,7 @@ export interface AgentSubmitDeps {
   verifyEvidence: (
     sourceUrl: string,
     email: string
-  ) => Promise<{ found: boolean; evidenceUrl: string | null; text: string }>;
+  ) => Promise<{ found: boolean; evidenceUrl: string | null; text: string; logoUrl?: string | null }>;
   /** True when an active Zefix entity matches (or Zefix is unconfigured). */
   verifyZefix: (name: string) => Promise<boolean>;
   relevance?: (
@@ -521,7 +528,8 @@ export async function submitCandidates(
     status: DiscoveryRecord['status'],
     reason: string,
     confidence: number,
-    companyId?: string | null
+    companyId?: string | null,
+    logoUrl?: string | null
   ) => {
     await deps.addDiscoveryRecord({
       source: AGENT_SOURCE,
@@ -532,6 +540,7 @@ export async function submitCandidates(
       company_name: candidate.name,
       canton: resolveCanton(candidate.canton) || (candidate.canton || 'CH').toUpperCase(),
       website: candidate.website || null,
+      logo_url: normalizeLogoUrl(logoUrl) || normalizeLogoUrl(candidate.logo_url),
       email: normalizeEmail(candidate.email),
       phone: candidate.phone || null,
       address: candidate.address || null,
@@ -605,7 +614,7 @@ export async function submitCandidates(
       await reject('email_not_on_evidence_page', 'No evidence.source_url submitted.');
       continue;
     }
-    let evidence: { found: boolean; evidenceUrl: string | null; text: string };
+    let evidence: { found: boolean; evidenceUrl: string | null; text: string; logoUrl?: string | null };
     try {
       evidence = await deps.verifyEvidence(sourceUrl, email);
     } catch (err: any) {
@@ -667,6 +676,10 @@ export async function submitCandidates(
       phone: candidate.phone?.trim() || null,
       domain,
       website,
+      // Monty's scraped logo first; Jimmy's own extraction from the
+      // evidence page as the safety net, so a fetched firm is never
+      // logo-less just because one side missed it.
+      logo_url: normalizeLogoUrl(candidate.logo_url) || normalizeLogoUrl(evidence.logoUrl),
       email_source_url: evidence.evidenceUrl || sourceUrl,
       source: AGENT_SOURCE,
       source_id: domain || email,
@@ -684,7 +697,7 @@ export async function submitCandidates(
     working.companies.unshift(company);
     acceptedToday += 1;
     results.push({ name, verdict: 'accepted', company_id: company.id, status: 'ready' });
-    await recordOutcome(candidate, index, 'ready', rel.reason, rel.score, company.id);
+    await recordOutcome(candidate, index, 'ready', rel.reason, rel.score, company.id, company.logo_url);
   }
 
   const response: SubmitResponse = {

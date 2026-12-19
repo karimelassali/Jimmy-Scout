@@ -11,6 +11,8 @@ import {
   filterCompanies,
   filterPool,
   findSuppressionForCompany,
+  getCompanyInitials,
+  getCompanyLogoSources,
   getCompanyStatus,
   getDisplayCity,
   suppressionReasonLabel,
@@ -76,6 +78,47 @@ function closestPaceIndex(value: number): number {
   return best;
 }
 
+/** Logo of a fetched company; click expands it (handled by the parent). */
+const CompanyLogo: React.FC<{
+  company: Company;
+  onExpand: (company: Company, src: string) => void;
+}> = ({ company, onExpand }) => {
+  const sources = getCompanyLogoSources(company);
+  const [sourceIndex, setSourceIndex] = useState(0);
+  const src = sources[sourceIndex];
+  if (!src) {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-[#EAF0F8] text-sm font-bold text-[#0B2240]"
+      >
+        {getCompanyInitials(company.name)}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onExpand(company, src);
+      }}
+      title={`Agrandir le logo de ${company.name}`}
+      aria-label={`Agrandir le logo de ${company.name}`}
+      className="flex h-12 w-12 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1 transition-shadow hover:ring-2 hover:ring-[#FF6B00]/60 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
+    >
+      <img
+        src={src}
+        alt={`Logo ${company.name}`}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setSourceIndex((i) => i + 1)}
+        className="max-h-full max-w-full object-contain"
+      />
+    </button>
+  );
+};
+
 export const TargetsScreen: React.FC<TargetsScreenProps> = ({
   settings,
   companies,
@@ -91,6 +134,10 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
   const [languageFilter, setLanguageFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [expandedCompanyId, setExpandedCompanyId] = useState<string | null>(null);
+  const [expandedLogo, setExpandedLogo] = useState<{
+    company: Company;
+    src: string;
+  } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dailyPace, setDailyPace] = useState(settings.daily_limit);
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null);
@@ -143,6 +190,15 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
   useEffect(() => {
     setDailyPace(settings.daily_limit);
   }, [settings.daily_limit]);
+
+  useEffect(() => {
+    if (!expandedLogo) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setExpandedLogo(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [expandedLogo]);
 
   // Filtre canton venu de l'accueil : appliqué au montage, puis à chaque
   // changement de la prop pendant que l'onglet est déjà ouvert. null = tout.
@@ -296,6 +352,8 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
           city: editingCompany.city,
           postal_code: editingCompany.postal_code,
           address: editingCompany.address,
+          website: editingCompany.website,
+          logo_url: editingCompany.logo_url,
           notes: editingCompany.notes,
           unsubscribed: editingCompany.unsubscribed,
           stock_status: editingCompany.stock_status,
@@ -782,6 +840,11 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                         }}
                         className="flex w-full cursor-pointer flex-col gap-3 px-4 py-4 text-left transition-colors hover:bg-[#EAF0F8] sm:flex-row sm:items-center sm:justify-between sm:px-5"
                       >
+                        <CompanyLogo
+                          key={`${comp.id}:${comp.logo_url || ''}`}
+                          company={comp}
+                          onExpand={(company, src) => setExpandedLogo({ company, src })}
+                        />
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-base font-bold text-[#0B2240]">{comp.name}</div>
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
@@ -1025,6 +1088,64 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
             )}
           </section>
         </>
+      )}
+
+      {/* EXPANDED COMPANY LOGO */}
+      {expandedLogo && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Logo de ${expandedLogo.company.name}`}
+          onClick={() => setExpandedLogo(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <h3 className="truncate font-heading text-lg font-medium text-[#0B2240]">
+                  {expandedLogo.company.name}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {getDisplayCity(expandedLogo.company)} · {expandedLogo.company.canton}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExpandedLogo(null)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200"
+                aria-label="Fermer le logo agrandi"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="mt-5 flex min-h-48 items-center justify-center rounded-xl border border-slate-100 bg-white p-6">
+              <img
+                src={expandedLogo.src}
+                alt={`Logo ${expandedLogo.company.name}`}
+                referrerPolicy="no-referrer"
+                className="max-h-[60vh] w-auto max-w-full object-contain"
+              />
+            </div>
+            {expandedLogo.company.website && (
+              <a
+                href={
+                  expandedLogo.company.website.startsWith('http')
+                    ? expandedLogo.company.website
+                    : `https://${expandedLogo.company.website}`
+                }
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#0B2240] hover:underline"
+              >
+                <Globe className="w-3.5 h-3.5 text-[#FF6B00]" />
+                {expandedLogo.company.website}
+              </a>
+            )}
+          </div>
+        </div>
       )}
 
       {/* ADD CONTRACTOR MODAL */}
@@ -1403,6 +1524,37 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                   />
                   <span className="font-medium text-red-700">Refus de contact (STOP)</span>
                 </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">
+                    Site web
+                  </label>
+                  <input
+                    type="text"
+                    value={editingCompany.website || ''}
+                    onChange={(e) =>
+                      setEditingCompany({ ...editingCompany, website: e.target.value })
+                    }
+                    placeholder="https://entreprise.ch"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0B2240]"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1">
+                    Logo (URL)
+                  </label>
+                  <input
+                    type="text"
+                    value={editingCompany.logo_url || ''}
+                    onChange={(e) =>
+                      setEditingCompany({ ...editingCompany, logo_url: e.target.value })
+                    }
+                    placeholder="https://entreprise.ch/logo.png"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0B2240]"
+                  />
+                </div>
               </div>
 
               <div>
