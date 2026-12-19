@@ -12,7 +12,9 @@ import {
   filterPool,
   findSuppressionForCompany,
   getCompanyInitials,
+  getCompanyAddressLine,
   getCompanyLogoSources,
+  getCompanyMapsUrl,
   getCompanyStatus,
   getDisplayCity,
   suppressionReasonLabel,
@@ -30,6 +32,7 @@ import {
   Building2,
   Camera,
   MapPin,
+  Navigation,
   Edit3,
   Upload,
   Download,
@@ -896,6 +899,18 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                                 }`}
                             </span>
                           )}
+                          <a
+                            href={getCompanyMapsUrl(comp)}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title={`Itinéraire vers ${comp.name}`}
+                            aria-label={`Itinéraire vers ${comp.name}`}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#FF6B00] px-3.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#E55F00]"
+                          >
+                            <Navigation className="w-4 h-4" />
+                            Itinéraire
+                          </a>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -957,6 +972,24 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                                 )}
                               </div>
                             </div>
+                            {getCompanyAddressLine(comp) && (
+                              <div>
+                                <div className="text-[11px] font-medium text-slate-400">Adresse</div>
+                                <div className="mt-0.5 flex items-center gap-1.5 font-medium text-[#0B2240]">
+                                  <MapPin className="w-3.5 h-3.5 shrink-0 text-[#FF6B00]" />
+                                  <a
+                                    href={getCompanyMapsUrl(comp)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="hover:underline"
+                                    title={`Itinéraire vers ${comp.name}`}
+                                  >
+                                    {getCompanyAddressLine(comp)}
+                                  </a>
+                                </div>
+                              </div>
+                            )}
                             {comp.contact_person && (
                               <div>
                                 <div className="text-[11px] font-medium text-slate-400">Contact</div>

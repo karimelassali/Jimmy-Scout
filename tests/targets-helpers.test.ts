@@ -9,6 +9,8 @@ import {
   getCompanyStatus,
   filterCompanies,
   filterPool,
+  getCompanyMapsUrl,
+  getCompanyAddressLine,
 } from '../src/components/targets/targets-helpers.ts';
 
 // Tests for the redesigned Targets screen ("Entreprises prêtes", 12 Nov 2026):
@@ -150,4 +152,53 @@ test('filterPool: empty search shows all 21 rows; search filters live', () => {
   assert.equal(filterPool(POOL_SAMPLE, 'CHE106019754')[0].name, 'Clausen Beton-Trenn AG');
   assert.equal(filterPool(POOL_SAMPLE, 'affoltern').length, 2);
   assert.equal(filterPool(POOL_SAMPLE, 'zzz-no-match').length, 0);
+});
+
+test('maps route destination is precise: name + full street address (19 Dec 2026)', () => {
+  const url = getCompanyMapsUrl(company({
+    name: 'PK Bau AG Erstfeld',
+    address: 'Wilerstrasse 1, 6472 Erstfeld',
+    postal_code: '6472',
+    city: 'Erstfeld',
+    canton: 'UR',
+  }));
+  assert.ok(url.startsWith('https://www.google.com/maps/dir/?api=1&destination='));
+  const destination = decodeURIComponent(new URL(url).searchParams.get('destination') || '');
+  assert.equal(destination, 'PK Bau AG Erstfeld, Wilerstrasse 1, 6472 Erstfeld, Suisse');
+  assert.equal(new URL(url).searchParams.get('travelmode'), 'driving');
+  // No origin: Maps routes from the user's current location.
+  assert.equal(new URL(url).searchParams.get('origin'), null);
+});
+
+test('maps destination adds postal/city only when the address lacks them', () => {
+  const url = getCompanyMapsUrl(company({
+    name: 'Test Bau AG',
+    address: 'Industriestrasse 15',
+    postal_code: '9050',
+    city: 'Appenzell',
+    canton: 'AI',
+  }));
+  const destination = decodeURIComponent(new URL(url).searchParams.get('destination') || '');
+  assert.equal(destination, 'Test Bau AG, Industriestrasse 15, 9050 Appenzell, Suisse');
+  assert.equal(
+    getCompanyAddressLine(company({ address: 'Industriestrasse 15', postal_code: '9050', city: 'Appenzell' })),
+    'Industriestrasse 15, 9050 Appenzell'
+  );
+});
+
+test('maps destination falls back to name + postal/city, then canton', () => {
+  const byCity = getCompanyMapsUrl(company({
+    name: 'PraderLosinger SA', address: null, postal_code: '1950', city: 'Sion', canton: 'VS',
+  }));
+  assert.equal(
+    decodeURIComponent(new URL(byCity).searchParams.get('destination') || ''),
+    'PraderLosinger SA, 1950 Sion, Suisse'
+  );
+  const byCanton = getCompanyMapsUrl(company({
+    name: 'Käppeli Bau AG', address: null, postal_code: null, city: null, canton: 'BE',
+  }));
+  assert.equal(
+    decodeURIComponent(new URL(byCanton).searchParams.get('destination') || ''),
+    'Käppeli Bau AG, canton BE, Suisse'
+  );
 });
