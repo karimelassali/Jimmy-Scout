@@ -259,11 +259,47 @@ export function detectSignal(text: string): OpportunitySignal | null {
 export function opportunityKey(o: Pick<Opportunity, 'company_name' | 'machine' | 'source_url'>): string {
   return `${o.company_name.toLowerCase().trim()}|${o.machine.toLowerCase().trim()}|${o.source_url.toLowerCase().trim()}`;
 }
+/** A machine stamped VERKAUFT / VENDU / sold / reserved on the seller's own
+ *  page is not an opportunity. Real case 20 Dec 2026: RUBAG's occasion
+ *  flyer lists a Hitachi ZX35U marked "VERKAUFT / VENDU" and the radar
+ *  surfaced it as a fresh seller. Markers are checked in a window around
+ *  each mention of the machine, so a sold stamp on a neighbouring listing
+ *  does not kill an unsold machine elsewhere on the page. */
+export const SOLD_MARKERS = /verkauft|vendu|venduta|venduto|\bsold\b|reserviert|réservé|riservata|riservato/i;
+export function machineMarkedSold(text: string, brand: string, model?: string | null): boolean {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const names = [brand, brand === 'Caterpillar' ? 'CAT' : null].filter(Boolean) as string[];
+  // Brand and model are often separated on the page ("HITACHI Minibagger
+  // Baujahr 2009 ZX35U"), so check brand mentions and model mentions too.
+  const patterns = [
+    ...names.map((n) => `\\b${esc(n)}\\b`),
+    ...(model ? [`\\b${esc(model)}\\b`] : []),
+  ];
+  let seen = false;
+  for (const pattern of patterns) {
+    for (const m of text.matchAll(new RegExp(pattern, 'gi'))) {
+      seen = true;
+      const at = m.index || 0;
+      // Mostly forward: stamps follow the specs ("ZX35U … VERKAUFT").
+      // Only a short look-back, so the previous listing's stamp in a dense
+      // flyer does not kill the next, unsold machine.
+      const window = text.slice(Math.max(0, at - 15), at + 420);
+      if (!SOLD_MARKERS.test(window)) return false; // one unsold mention is enough
+    }
+  }
+  return seen; // mentioned, and every mention sits next to a sold stamp
+}
+/** Fleet items on a sale page that are not stamped sold/reserved. */
+export function unsoldFleet(text: string, fleet: FleetItem[]): FleetItem[] {
+  return fleet.filter((f) => !machineMarkedSold(text, f.brand, f.model));
+}
 export function sanitizeOpportunity(input: any, now = new Date()): Opportunity | null {
   const machine = String(input?.machine || '').trim().slice(0, 160);
   const source = safeUrl(input?.source_url);
   const company = String(input?.company_name || '').trim().slice(0, 160);
   if (!machine || !source || !company) return null;
+  // Never store a machine the seller already stamped sold/reserved.
+  if (SOLD_MARKERS.test(`${machine} ${String(input?.evidence || '')}`)) return null;
   const signals: OpportunitySignal[] = ['for_sale', 'liquidation', 'auction', 'fleet_renewal', 'new_delivery'];
   return { id: String(input.id || ''), company_id: input.company_id || null, company_name: company,
     canton: input.canton ? String(input.canton).toUpperCase().slice(0, 2) : null, machine,
