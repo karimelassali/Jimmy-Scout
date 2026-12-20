@@ -71,6 +71,9 @@ const SetupWizardModal = lazy(() =>
     default: m.SetupWizardModal,
   }))
 );
+const AffairesScreen = lazy(() => import('./components/affaires/AffairesScreen.tsx').then((m) => ({ default: m.AffairesScreen })));
+const PlusScreen = lazy(() => import('./components/navigation/PlusScreen.tsx').then((m) => ({ default: m.PlusScreen })));
+const SellerPortalScreen = lazy(() => import('./components/portal/SellerPortalScreen.tsx').then((m) => ({ default: m.SellerPortalScreen })));
 const NotificationCenterModal = lazy(() =>
   import('./components/notifications/NotificationCenterModal.tsx').then((m) => ({
     default: m.NotificationCenterModal,
@@ -96,7 +99,10 @@ export default function App() {
         param === 'scanner' ||
         param === 'persona' ||
         param === 'guide' ||
-        param === 'zefix'
+        param === 'zefix' ||
+        param === 'affaires' ||
+        param === 'plus' ||
+        param === 'portal'
       ) {
         return param;
       }
@@ -213,6 +219,8 @@ export default function App() {
     id: '00000000-0000-4000-8000-000000000001',
     is_active: false,
     discovery_active: true,
+    agent_discovery_active: true,
+    internal_discovery_active: true,
     outreach_active: true,
     discovery_daily_limit: 25,
     discovery_interval_minutes: 120,
@@ -627,6 +635,9 @@ export default function App() {
   ) : null;
 
   // Owner Authentication Gate when JIMISCOUT_ADMIN_TOKEN is enabled
+  if (activeTab === 'portal') {
+    return (<div className="min-h-screen bg-[#F8FAFC] px-4"><Suspense fallback={<ScreenLoader />}><SellerPortalScreen /></Suspense></div>);
+  }
   if (!isLoading && authRequired && !isAuthenticated) {
     return (
       <InternationalizationProvider locale="fr-FR" messages={{ 'fr-FR': frFR }}>
@@ -815,6 +826,10 @@ export default function App() {
             {activeTab === 'zefix' && (
               <ZefixCheckerScreen zefixConfigured={zefixConfigured} />
             )}
+            {activeTab === 'affaires' && (
+              <AffairesScreen leads={leads} onRefresh={fetchData} />
+            )}
+            {activeTab === 'plus' && <PlusScreen onSelectTab={selectTab} />}
           </Suspense>
       </main>
 

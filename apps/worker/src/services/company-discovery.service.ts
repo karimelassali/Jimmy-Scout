@@ -111,7 +111,7 @@ async function assertPublicUrl(rawUrl: string): Promise<URL> {
   return url;
 }
 
-async function fetchPublicHtml(rawUrl: string, redirectCount = 0): Promise<{ html: string; url: URL }> {
+export async function fetchPublicHtml(rawUrl: string, redirectCount = 0): Promise<{ html: string; url: URL }> {
   const url = await assertPublicUrl(rawUrl);
   const response = await fetch(url, {
     redirect: 'manual',
@@ -459,7 +459,7 @@ export class CompanyDiscoveryService {
       supabaseDataService.getDiscoveryStats(referenceDate),
     ]);
     let state: DiscoverySchedulerStatus['state'] = 'paused';
-    if (!settings.is_active || !settings.discovery_active) state = 'paused';
+    if (!settings.is_active || !(settings.internal_discovery_active ?? settings.discovery_active)) state = 'paused';
     else if (!this.providerConfigured()) state = 'blocked';
     else if (meta.last_error) state = 'failed';
     else if (stats.found_today >= settings.discovery_daily_limit) state = 'quota_reached';
@@ -489,7 +489,7 @@ export class CompanyDiscoveryService {
       ]);
       // A deliberate one-off dashboard search is useful while the autonomous
       // agent is paused. Scheduled discovery still requires both switches.
-      if ((!settings.is_active || !settings.discovery_active) && !options?.manualOverride) {
+      if ((!settings.is_active || !(settings.internal_discovery_active ?? settings.discovery_active)) && !options?.manualOverride) {
         return { status: 'paused', message: 'Activez Jimy et la recherche de sociétés.' };
       }
       if (!this.providerConfigured()) {

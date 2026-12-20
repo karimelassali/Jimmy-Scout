@@ -3,7 +3,7 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
-import { AgentSettings, Company, SuppressionEntry } from '@/packages/types/src/database.ts';
+import { AgentSettings, Company, Opportunity, SuppressionEntry } from '@/packages/types/src/database.ts';
 import { ALL_SWISS_CANTONS } from '@/packages/types/src/swiss.ts';
 import { POOL_SAMPLE } from '@/src/data/pool-sample.ts';
 import { CantonIcon } from '../common/CantonIcon.tsx';
@@ -20,6 +20,9 @@ import {
   suppressionReasonLabel,
   type StatusFilter,
 } from './targets-helpers.ts';
+import { CompanyEnrichmentPanel } from './CompanyEnrichmentPanel.tsx';
+import { ProspectMap } from './ProspectMap.tsx';
+import { prospectScore, telHref } from '@/packages/types/src/enrichment.ts';
 import {
   Search,
   Sliders,
@@ -155,6 +158,9 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
     }
   });
   const [view, setView] = useState<ScreenView>('ready');
+  const [sortByScore, setSortByScore] = useState(false);
+  const [showMap, setShowMap] = useState(false);
+  const [enriching, setEnriching] = useState(false);
   const [poolSearch, setPoolSearch] = useState('');
 
   // Add Contractor Modal State
@@ -182,6 +188,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
   // Suppression Registry Modal State
   const [showSuppressionModal, setShowSuppressionModal] = useState(false);
   const [suppressions, setSuppressions] = useState<SuppressionEntry[]>([]);
+  const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [newSuppEmail, setNewSuppEmail] = useState('');
   const [newSuppDomain, setNewSuppDomain] = useState('');
   const [newSuppReason, setNewSuppReason] = useState('manual_opt_out');
@@ -213,6 +220,16 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
   // (pas seulement dans la modale « Refus »).
   useEffect(() => {
     void loadSuppressions();
+    // Radar hits colour the map pins red and feed the 🎯 row score.
+    void (async () => {
+      try {
+        const res = await fetch('/api/opportunities');
+        if (res.ok) {
+          const data = await res.json();
+          setOpportunities(Array.isArray(data) ? data : []);
+        }
+      } catch { /* map/score just stay prospect-only */ }
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -475,13 +492,10 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
   const toVerifyCount = companies.filter((c) => getCompanyStatus(c) === 'to_verify').length;
   const noEmailCount = companies.filter((c) => getCompanyStatus(c) === 'no_email').length;
 
-  const filteredCompanies = filterCompanies(
-    companies,
-    searchTerm,
-    cantonFilter,
-    languageFilter,
-    statusFilter
-  );
+  const filteredCompanies = (() => {
+    const list = filterCompanies(companies, searchTerm, cantonFilter, languageFilter, statusFilter);
+    return sortByScore ? [...list].sort((a, b) => prospectScore(b, opportunities).score - prospectScore(a, opportunities).score) : list;
+  })();
 
   const cantonsPresent = Array.from(
     new Set(companies.map((c) => c.canton.toUpperCase()))
@@ -791,6 +805,15 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
               ))}
             </div>
 
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => setSortByScore(!sortByScore)} aria-pressed={sortByScore}
+                className={`h-9 rounded-full px-3.5 text-sm font-bold ${sortByScore ? 'bg-[#0B2240] text-white' : 'bg-slate-100 text-slate-700'}`}>🎯 Meilleurs scores</button>
+              <button type="button" onClick={() => setShowMap(!showMap)} aria-pressed={showMap}
+                className={`h-9 rounded-full px-3.5 text-sm font-bold ${showMap ? 'bg-[#0B2240] text-white' : 'bg-slate-100 text-slate-700'}`}>🗺️ Carte</button>
+              <button type="button" disabled={enriching} onClick={async () => { setEnriching(true); try { await fetch('/api/companies/backfill-enrichment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); await onRefreshCompanies(); showToast('Enrichissement terminé : téléphone, horaires, parc machines'); } catch { showToast('Enrichissement impossible', true); } finally { setEnriching(false); } }}
+                className="h-9 rounded-full bg-orange-50 px-3.5 text-sm font-bold text-[#9A4A00] disabled:opacity-50">{enriching ? '🔎 Enrichissement…' : '🔎 Enrichir (tél, horaires, machines)'}</button>
+            </div>
+            {showMap && <div className="mt-3"><ProspectMap companies={filteredCompanies} opportunities={opportunities} onSelect={(id) => setExpandedCompanyId(id)} /></div>}
             <p className="mt-3 text-[13px] text-slate-400">
               {filteredCompanies.length} entreprise{filteredCompanies.length === 1 ? '' : 's'} affichée{filteredCompanies.length === 1 ? '' : 's'} sur {companies.length}
             </p>
@@ -859,6 +882,19 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                               <CantonIcon code={comp.canton} size={16} />
                               {comp.canton}
                             </span>
+                            {(() => {
+                              const sc = prospectScore(comp, opportunities);
+                              const known = sc.reasons.length > 0;
+                              return (
+                                <span
+                                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${known && sc.score >= 50 ? 'bg-[#0B2240] text-white' : known ? 'bg-orange-50 text-[#9A4A00]' : 'bg-slate-100 text-slate-400'}`}
+                                  title={known ? sc.reasons.map((r) => `${r.label}: ${r.points > 0 ? '+' : ''}${r.points}`).join('\n') : 'Score inconnu — pas encore de données (parc machines, téléphone, signal de vente)'}
+                                  aria-label={known ? `Score ${sc.score} sur 100` : 'Score inconnu'}
+                                >
+                                  🎯 {known ? sc.score : '—'}
+                                </span>
+                              );
+                            })()}
                           </div>
                         </div>
 
@@ -898,6 +934,13 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                                   suppression.email || `@${suppression.domain}`
                                 }`}
                             </span>
+                          )}
+                          {telHref(comp.phone) && (
+                            <a href={telHref(comp.phone)!} onClick={(e) => e.stopPropagation()}
+                              title={`Appeler ${comp.name}`} aria-label={`Appeler ${comp.name}`}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#178A5B] px-3.5 text-sm font-bold text-white shadow-sm hover:bg-[#12734c]">
+                              <Phone className="w-4 h-4" /> Appeler
+                            </a>
                           )}
                           <a
                             href={getCompanyMapsUrl(comp)}
@@ -1002,6 +1045,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                               Pas de téléphone ni de site web dans le registre.
                             </p>
                           )}
+                          <CompanyEnrichmentPanel company={comp} opportunities={opportunities} onRefresh={onRefreshCompanies} />
                           {comp.stock_status === 'no_stock_temporarily' && (
                             <span className="mt-3 inline-block rounded bg-slate-200/70 px-1.5 py-0.5 text-[11px] text-slate-600">
                               Pas de stock, pause de 30 jours

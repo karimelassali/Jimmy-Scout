@@ -10,6 +10,7 @@ import { SWISS_CANTON_CODES, normalizeCantonCode } from '@/packages/types/src/sw
 import { getLanguageForCanton, getSwissDayKey, isSameSwissDay } from '../scheduler.ts';
 import { relevanceScore } from './company-discovery.service.ts';
 import { normalizeLogoUrl } from './company-logo.ts';
+import { normalizeSwissPhone, parseOpeningHours, sanitizeContacts, sanitizeFleet, sanitizeGallery, validCoordinates } from '@/packages/types/src/enrichment.ts';
 
 // Monty ↔ Jimmy Agent API (spec: monty-jimmy-agent-api-spec.md, 15 Dec 2026).
 // Pure logic + submit pipeline with injected deps, so everything here is
@@ -38,6 +39,13 @@ export interface AgentCandidate {
   language?: string | null;
   industry?: string | null;
   confidence?: number | null;
+  phone_source_url?: string | null;
+  opening_hours?: unknown;
+  fleet?: unknown;
+  gallery?: unknown;
+  contacts?: unknown;
+  latitude?: number | null;
+  longitude?: number | null;
   evidence?: {
     source_url?: string | null;
     email_seen_on_source?: boolean;
@@ -51,6 +59,7 @@ export interface AgentSnapshot {
     AgentSettings,
     | 'is_active'
     | 'discovery_active'
+    | 'agent_discovery_active'
     | 'outreach_active'
     | 'discovery_daily_limit'
     | 'discovery_keywords'
@@ -193,6 +202,12 @@ export interface AgentBriefing {
     /** Monty should submit logo_url per candidate; Jimmy also extracts one
         from the evidence page when it is missing. */
     logo_url_requested: boolean;
+    phone_requested: boolean;
+    fleet_requested: boolean;
+    contacts_requested: boolean;
+    opening_hours_requested: boolean;
+    coordinates_requested: boolean;
+    opportunities_endpoint: string;
     max_submit_per_run: number;
     max_check_per_call: number;
     cooldown_days: number;
@@ -219,7 +234,7 @@ export function buildBriefing(snapshot: AgentSnapshot, now = new Date()): AgentB
   const remaining = Math.max(0, dailyLimit - acceptedToday);
   // Discovery is its own switch: Monty fills the queue while outreach (or
   // the master switch) is paused. Only discovery_active stops the hunt.
-  const discoveryEnabled = Boolean(settings.discovery_active);
+  const discoveryEnabled = Boolean(settings.agent_discovery_active ?? settings.discovery_active);
   const outreachPaused = !(settings.is_active && settings.outreach_active);
 
   // Coverage-aware ordering: cantons with the fewest known companies first,
@@ -294,6 +309,12 @@ export function buildBriefing(snapshot: AgentSnapshot, now = new Date()): AgentB
       business_email_only: true,
       evidence_url_required: true,
       logo_url_requested: true,
+      phone_requested: true,
+      fleet_requested: true,
+      contacts_requested: true,
+      opening_hours_requested: true,
+      coordinates_requested: true,
+      opportunities_endpoint: '/api/agent/opportunities',
       max_submit_per_run: MAX_SUBMIT_CANDIDATES,
       max_check_per_call: MAX_CHECK_CANDIDATES,
       cooldown_days: COOLDOWN_DAYS,
@@ -435,7 +456,12 @@ export function checkCandidates(
         // Legacy provider records have no reason code and count as before;
         // Monty records only block when the rejection looks permanent.
         (record.source !== AGENT_SOURCE ||
-          PERMANENT_REJECTION_CODES.has(recordRejectionCode(record) || ''))
+          (PERMANENT_REJECTION_CODES.has(recordRejectionCode(record) || '') &&
+            // Corrected-name retry: a not_in_zefix rejection was about the
+            // submitted spelling. Same domain/email with a DIFFERENT exact
+            // legal name must be re-checkable, not rejected_before forever.
+            !(recordRejectionCode(record) === 'not_in_zefix' &&
+              normalizeCompanyName(candidate.name) !== normalizeCompanyName(record.company_name))))
     );
     if (priorRecord) {
       return { name, verdict: 'rejected_before', reason: priorRecord.reason };
@@ -673,7 +699,13 @@ export async function submitCandidates(
         candidate.language === 'de' || candidate.language === 'fr' || candidate.language === 'it'
           ? candidate.language
           : getLanguageForCanton(canton),
-      phone: candidate.phone?.trim() || null,
+      phone: normalizeSwissPhone(candidate.phone) || candidate.phone?.trim() || null,
+      phone_source_url: candidate.phone_source_url || candidate.evidence?.source_url || null,
+      opening_hours: parseOpeningHours(candidate.opening_hours, candidate.evidence?.source_url),
+      fleet: sanitizeFleet(candidate.fleet),
+      gallery: sanitizeGallery(candidate.gallery),
+      contacts: sanitizeContacts(candidate.contacts),
+      ...(validCoordinates(candidate.latitude, candidate.longitude) || { latitude: null, longitude: null }),
       domain,
       website,
       // Monty's scraped logo first; Jimmy's own extraction from the

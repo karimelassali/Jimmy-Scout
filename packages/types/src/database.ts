@@ -41,6 +41,17 @@ export type CompanyStockStatus =
   | 'active_seller'
   | 'opted_out';
 
+export type CallOutcome = 'interested'|'callback'|'not_interested'|'no_answer'|'machine_available';
+export interface CompanyCallLog { id:string; outcome:CallOutcome; note?:string|null; callback_at?:string|null; called_at:string; actor?:string|null; }
+export interface OpeningHours { weekly: Record<string, Array<{open:string;close:string}>>; source_url?:string|null; raw?:string|null; checked_at?:string|null; }
+export interface FleetItem { brand:string; model?:string|null; category?:string|null; source_url?:string|null; evidence?:string|null; detected_at?:string|null; confidence?:number|null; status:'shown_on_website'|'confirmed_owned'|'for_sale'|'unknown'; }
+export interface GalleryImage { url:string; source_url?:string|null; alt?:string|null; }
+export interface ContactPerson { name:string; role?:string|null; email?:string|null; phone?:string|null; evidence_url?:string|null; }
+export type OpportunitySignal='for_sale'|'liquidation'|'auction'|'fleet_renewal'|'new_delivery';
+export interface Opportunity { id:string; company_id?:string|null; company_name:string; canton?:string|null; machine:string; signal:OpportunitySignal; source_url:string; published_at?:string|null; detected_at:string; price_chf?:number|null; price_raw?:string|null; status:'new'|'seen'|'contacted'|'dismissed'|'closed'; evidence?:string|null; }
+export interface MarketListing { id:string; brand:string; model:string; year?:number|null; hours?:number|null; asking_price_chf:number; location?:string|null; canton?:string|null; listed_at?:string|null; condition?:string|null; source_url?:string|null; created_at:string; }
+export interface ProfitCalculation { purchase_chf:number; transport_chf:number; repairs_chf:number; export_chf:number; resale_chf:number; net_profit_chf:number; margin_percent:number|null; updated_at:string; }
+
 export interface Company {
   id: string;
   name: string;
@@ -62,6 +73,15 @@ export interface Company {
   website?: string | null;
   /** Real logo scraped from the company's own website (see company-logo.ts). */
   logo_url?: string | null;
+  phone_source_url?: string | null;
+  opening_hours?: OpeningHours | null;
+  call_logs?: CompanyCallLog[];
+  fleet?: FleetItem[];
+  gallery?: GalleryImage[];
+  contacts?: ContactPerson[];
+  latitude?: number | null;
+  longitude?: number | null;
+  enrichment_checked_at?: string | null;
   email_source_url?: string | null;
   discovered_at?: string | null;
   confidence?: number | null;
@@ -114,6 +134,10 @@ export interface AgentSettings {
   id: string;
   is_active: boolean;
   discovery_active: boolean;
+  /** Monty agent hunt flag (independent since Dec 2026); falls back to discovery_active. */
+  agent_discovery_active?: boolean;
+  /** Internal Foursquare/OSM/Places loop flag; falls back to discovery_active. */
+  internal_discovery_active?: boolean;
   outreach_active: boolean;
   discovery_daily_limit: number;
   discovery_interval_minutes: number;
@@ -282,8 +306,9 @@ export interface SchedulerStatus {
 export interface AuditLogEntry {
   id: string;
   action: string;
-  entity_type: 'settings' | 'company' | 'suppression' | 'lead' | 'outbound' | 'equipment' | 'import' | 'agent_action' | 'watchlist';
+  entity_type: 'settings' | 'company' | 'suppression' | 'lead' | 'outbound' | 'equipment' | 'import' | 'agent_action' | 'watchlist' | 'opportunity' | 'market_listing' | 'seller_portal';
   entity_id?: string | null;
   details: string;
+  actor?: string | null;
   created_at: string;
 }
