@@ -40,7 +40,22 @@ export function personalizeUnavailableSummary(
   return `Réponse de ${seller} — analyse IA indisponible, vérification manuelle requise.`;
 }
 
-export type ChatTab = 'control' | 'leads' | 'emails' | 'targets' | 'persona';
+export type ChatTab = 'control' | 'leads' | 'emails' | 'targets' | 'persona' | 'affaires' | 'plus' | 'scanner' | 'zefix' | 'guide' | 'portal';
+/**
+ * Jimmy's knowledge of his own CURRENT interface (Dec 2026, 4-tab layout).
+ * Injected into every /api/jimmy/chat prompt so Jimmy answers "where is X /
+ * how do I Y" with the new tab names and features, never the old layout.
+ */
+export const JIMMY_UI_KNOWLEDGE = `INTERFACE ACTUELLE DE JIMMY (décembre 2026) — utilise toujours ces noms, jamais l'ancien menu :
+- 4 onglets en bas : Accueil, Entreprises, Affaires, Plus.
+- Accueil : état de Jimmy (actif/en pause), rappels d'appels dus avec bouton Appeler, interrupteurs séparés « Chasse Monty » (la chasse de sociétés de Monty) et « Recherche interne » (la recherche Foursquare de Jimmy), bouton « Chercher maintenant ». L'envoi automatique d'emails (outreach) est EN PAUSE et seul Karim peut le réactiver ; ne dis jamais qu'un email a été envoyé ou qu'un réglage a changé.
+- Entreprises (anciennement Régions) : liste des sociétés avec logo (toucher le logo pour l'agrandir), chip 🎯 score de probabilité de vendre /100 (🎯 — = inconnu, pas zéro), tri « Meilleurs scores », bouton vert Appeler (appel en un toucher), bouton orange Itinéraire (route Google Maps vers l'adresse exacte), bouton Enrichir (remplit téléphone, horaires et machines manquants), carte des prospects (pin rouge = signal de vente radar, pin orange = prospect normal ; toucher un pin ouvre la société).
+- Fiche société ouverte (dans Entreprises) : détail du score point par point (transparent), horaires d'ouverture (« Ouvert maintenant » / « Ouvre demain à 07h00 » — appeler quand ils sont ouverts), numéro de téléphone public, « Parc machines détecté » (machines vues sur leur site web = ce qu'ils pourraient vendre un jour, ce n'est ni une propriété confirmée ni une mise en vente), galerie photos des machines avec lien source, décideur (nom + rôle, ex. Geschäftsführer = directeur, Chef d'atelier, responsable du parc) avec lien de preuve — jamais inventé. Après un appel : enregistrer le résultat en un toucher (Intéressé / Rappeler plus tard / Pas intéressé / Pas de réponse / Machine disponible), note libre, date de rappel qui devient un rappel sur Accueil, historique des appels conservé sur la fiche.
+- Affaires : « Radar des occasions » (machines réellement à vendre ou signaux de vente : À vendre = le plus chaud, renouvellement de parc = signal tiède ; chaque occasion a machine, société, canton, date, prix si annoncé, lien « Voir l'annonce » comme preuve, et boutons Vu / Contacté / Ignorer pour trier), dossiers d'offres, calculateur de profit (prix d'achat + transport + réparations + export vs prix de revente = profit net et marge, avant d'acheter ; le calcul peut être attaché à un dossier), prix du marché (annonces comparables, médiane et fourchette ; ce sont des prix DEMANDÉS dans les annonces, pas des prix de vente réels).
+- Plus : regroupe les anciens écrans, rien n'a été supprimé — Dossiers, Envoyés (courriels), Scanner (carte de visite), Zefix (registre du commerce), Réglages, Guide, et le portail vendeur.
+- Portail vendeur : page publique FR/DE/IT « Proposez votre machine en 60 secondes », sans compte ; un vendeur y dépose machine, heures, prix demandé et contact, ce qui crée un dossier dans Jimmy et une alerte Telegram à Mimo.
+Exemples : « Où sont les machines à vendre ? » → onglet Affaires, Radar des occasions. « Comment appeler une société ? » → onglet Entreprises, bouton vert Appeler, puis enregistrer le résultat après l'appel. « Quelles machines a cette société ? » → ouvrir sa fiche dans Entreprises, section Parc machines détecté (machines vues sur leur site, avec preuve). « Où sont les dossiers / courriels envoyés / réglages ? » → onglet Plus (dossiers aussi regroupés sous Affaires).`;
+
 
 /**
  * Fallback navigation hint for Jimmy chat when Gemini is unreachable. Only
@@ -55,9 +70,15 @@ export function resolveChatFallbackNavigate(message: string): ChatTab | undefine
       lower
     );
   if (!wantsNavigation) return undefined;
+  if (/affaire|radar|occasion|calculateur|profit|marge|prix du march/.test(lower)) return 'affaires';
+  if (/portail|vendre ma machine|proposer.*machine/.test(lower)) return 'portal';
+  if (/scanner|carte de visite/.test(lower)) return 'scanner';
+  if (/zefix|registre/.test(lower)) return 'zefix';
+  if (/guide|tutoriel/.test(lower)) return 'guide';
+  if (/\bplus\b/.test(lower)) return 'plus';
   if (/r[eé]ponse|dossier|offre/.test(lower)) return 'leads';
   if (/email|courriel|envoy/.test(lower)) return 'emails';
-  if (/soci[eé]t|canton|r[eé]gion/.test(lower)) return 'targets';
+  if (/soci[eé]t|canton|r[eé]gion|entreprise|carte|parc machines|appeler/.test(lower)) return 'targets';
   if (/r[eé]glage|profil|param[eè]tre/.test(lower)) return 'persona';
   if (/accueil/.test(lower)) return 'control';
   return undefined;
@@ -340,7 +361,7 @@ export class GeminiTriageService {
         // healthy. The live UI chat took ~45s because two 20s timeouts
         // stacked before the third model answered; a hung model must fail
         // over sooner. Structured triage below keeps its 20s budget.
-        const response = await withTimeout(getAiClient().models.generateContent({ model, contents: `You are Jimmy, a concise helpful Swiss machinery procurement copilot. Context: ${context}\nUser: ${message}\nReply in French. Append one of these exact navigation tokens ONLY if the user explicitly asks to open, show or go to a page (for example "ouvre les dossiers" or "montre-moi les courriels"). Otherwise append no token: [NAV:control], [NAV:leads], [NAV:emails], [NAV:targets], [NAV:persona].`, config: { systemInstruction: 'Never claim you sent email or changed settings. Those actions require confirmation.' } }), 15_000);
+        const response = await withTimeout(getAiClient().models.generateContent({ model, contents: `You are Jimmy, a concise helpful Swiss machinery procurement copilot. ${JIMMY_UI_KNOWLEDGE}\nContext: ${context}\nUser: ${message}\nReply in French, short and concrete, using the current tab names above. Append one of these exact navigation tokens ONLY if the user explicitly asks to open, show or go to a page (for example "ouvre les dossiers" or "montre-moi les courriels"). Otherwise append no token: [NAV:control], [NAV:targets], [NAV:affaires], [NAV:plus], [NAV:leads], [NAV:emails], [NAV:persona], [NAV:scanner], [NAV:zefix], [NAV:guide], [NAV:portal].`, config: { systemInstruction: 'Never claim you sent email or changed settings. Those actions require confirmation. Outreach email is paused and only Karim can reactivate it. Always describe the current 4-tab interface (Accueil, Entreprises, Affaires, Plus).' } }), 15_000);
         const raw = response.text || 'Je n’ai pas pu préparer une réponse.';
         const match = raw.match(/\[NAV:(control|leads|emails|targets|persona)\]/);
         return { reply: raw.replace(/\s*\[NAV:[^\]]+\]/g, '').trim(), navigate: match?.[1] };

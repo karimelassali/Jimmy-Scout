@@ -24,8 +24,14 @@ type Message = { role: 'user' | 'jimmy'; text: string };
 const NAVIGABLE_TABS: Record<string, { tab: TabId; label: string }> = {
   control: { tab: 'control', label: 'Accueil' },
   leads: { tab: 'leads', label: 'Dossiers' },
-  emails: { tab: 'emails', label: 'Courriels' },
-  targets: { tab: 'targets', label: 'Régions' },
+  emails: { tab: 'emails', label: 'Envoyés' },
+  targets: { tab: 'targets', label: 'Entreprises' },
+  affaires: { tab: 'affaires', label: 'Affaires' },
+  plus: { tab: 'plus', label: 'Plus' },
+  scanner: { tab: 'scanner', label: 'Scanner' },
+  zefix: { tab: 'zefix', label: 'Zefix' },
+  guide: { tab: 'guide', label: 'Guide' },
+  portal: { tab: 'portal', label: 'Portail vendeur' },
   persona: { tab: 'persona', label: 'Réglages' },
 };
 
@@ -43,7 +49,7 @@ export function JimmyChatModal({
   const [messages, setMessages] = useState<Message[]>([
     {
       role: 'jimmy',
-      text: 'Bonsoir, je suis Jimmy. Je peux analyser votre activité, retrouver une réponse, ouvrir une page ou préparer une action pour vous.',
+      text: 'Bonsoir, je suis Jimmy. Je connais la nouvelle interface : Accueil, Entreprises, Affaires et Plus. Demandez-moi où trouver les machines à vendre, qui appeler, ou comment enregistrer un appel.',
     },
   ]);
   const [text, setText] = useState('');
@@ -100,10 +106,10 @@ export function JimmyChatModal({
   };
 
   const prompts = [
-    'Montre les nouvelles réponses',
-    'Quel est le statut des envois ?',
-    'Ouvre les sociétés prêtes',
-    'Aide-moi à préparer demain',
+    'Où sont les machines à vendre ?',
+    'Quelles entreprises appeler en premier ?',
+    'Ouvre les affaires',
+    'Comment enregistrer un appel ?',
   ];
 
   return (
