@@ -3,12 +3,14 @@ import { Theme } from '@astryxdesign/core/theme';
 import { InternationalizationProvider } from '@astryxdesign/core/i18n';
 import frFR from '@astryxdesign/core/locales/fr-FR.generated.js';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { themes, defaultThemeSlug } from './astryx-themes.ts';
 import { TopHeader } from './components/navigation/TopHeader.tsx';
 import { BottomBar, TabId } from './components/navigation/BottomBar.tsx';
+import { tabFromUrl, urlForTab } from './components/navigation/routes.ts';
 import { SplashScreen } from './components/common/SplashScreen.tsx';
 import { ScreenLoader } from './components/common/ScreenLoader.tsx';
 import type { NotificationItem } from './components/notifications/NotificationCenterModal.tsx';
@@ -88,30 +90,13 @@ const SPLASH_FADE_TIME_MS = 400;
 const MAX_SPLASH_TIME_MS = 2500;
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const param = params.get('tab');
-      if (
-        param === 'control' ||
-        param === 'leads' ||
-        param === 'emails' ||
-        param === 'targets' ||
-        param === 'scanner' ||
-        param === 'persona' ||
-        param === 'guide' ||
-        param === 'zefix' ||
-        param === 'affaires' ||
-        param === 'plus' ||
-        param === 'portal'
-      ) {
-        return param;
-      }
-      if (params.get('leadId')) return 'leads';
-      if (params.get('logId')) return 'emails';
-    }
-    return 'control';
-  });
+  const [activeTab, setActiveTab] = useState<TabId>(() =>
+    typeof window !== 'undefined' ? tabFromUrl(new URL(window.location.href)) : 'control'
+  );
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  // Depth of in-app history entries we pushed. Back at depth 0 would leave
+  // the app, so a guard entry sits below it and asks first.
+  const historyDepthRef = useRef(0);
 
   const [focusedLeadId, setFocusedLeadId] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
@@ -137,18 +122,57 @@ export default function App() {
   const selectTab = (tab: TabId, extraParams?: Record<string, string>) => {
     setActiveTab(tab);
     if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('tab', tab);
-      if (tab !== 'leads') url.searchParams.delete('leadId');
-      if (tab !== 'emails') url.searchParams.delete('logId');
-      if (extraParams) {
-        for (const [key, value] of Object.entries(extraParams)) {
-          url.searchParams.set(key, value);
-        }
+      const url = urlForTab(new URL(window.location.href), tab, extraParams);
+      if (url.href !== window.location.href) {
+        historyDepthRef.current += 1;
+        window.history.pushState({ jimmyTab: tab, jimmyDepth: historyDepthRef.current }, '', url);
       }
-      if (tab === 'targets' && !extraParams?.canton) url.searchParams.delete('canton');
-      window.history.replaceState({}, '', url);
     }
+  };
+
+  // Real back navigation: each page is a history entry with its own URL,
+  // so back from Affaires returns to the previous page instead of exiting.
+  // A guard entry below the first page catches the exit attempt and asks.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const tab = tabFromUrl(url);
+    window.history.replaceState({ jimmyExitGuard: true }, '', url);
+    window.history.pushState({ jimmyTab: tab, jimmyDepth: 0 }, '', urlForTab(url, tab));
+    historyDepthRef.current = 0;
+
+    const onPopState = (event: PopStateEvent) => {
+      const state = event.state as { jimmyExitGuard?: boolean; jimmyTab?: TabId; jimmyDepth?: number } | null;
+      if (state?.jimmyExitGuard) {
+        setShowExitConfirm(true);
+        return;
+      }
+      const nextUrl = new URL(window.location.href);
+      const nextTab = state?.jimmyTab ?? tabFromUrl(nextUrl);
+      historyDepthRef.current = state?.jimmyDepth ?? 0;
+      setActiveTab(nextTab);
+      setFocusedLeadId(nextUrl.searchParams.get('leadId'));
+      setFocusedLogId(nextUrl.searchParams.get('logId'));
+      setTargetsCanton(nextUrl.searchParams.get('canton'));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+    // Runs once on mount: installs the exit guard and the popstate sync.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const cancelExit = () => {
+    setShowExitConfirm(false);
+    if (typeof window !== 'undefined') {
+      const url = urlForTab(new URL(window.location.href), activeTab);
+      window.history.pushState({ jimmyTab: activeTab, jimmyDepth: 0 }, '', url);
+      historyDepthRef.current = 0;
+    }
+  };
+
+  const confirmExit = () => {
+    setShowExitConfirm(false);
+    if (typeof window !== 'undefined') window.history.back();
   };
 
   // Clears the deep-linked lead (state + URL) so the dossier modal cannot
@@ -920,6 +944,26 @@ export default function App() {
           discoveryState: discoveryStatus?.state,
         })}
       />
+
+      <Dialog
+        isOpen={showExitConfirm}
+        onOpenChange={(open) => { if (!open) cancelExit(); }}
+        width={420}
+      >
+        <DialogHeader
+          title="Quitter l’application ?"
+          onOpenChange={(open) => { if (!open) cancelExit(); }}
+        />
+        <div className="p-4 space-y-4">
+          <p className="text-sm text-slate-600">
+            Vous êtes sur la première page. Retourner en arrière va fermer Jimmy Scout.
+          </p>
+          <div className="flex gap-3">
+            <Button label="Rester" variant="primary" size="lg" width="100%" onClick={cancelExit} />
+            <Button label="Quitter" variant="secondary" size="lg" width="100%" onClick={confirmExit} />
+          </div>
+        </div>
+      </Dialog>
         </div>
       </Theme>
     </InternationalizationProvider>

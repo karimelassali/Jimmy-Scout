@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   normalizeSwissPhone, telHref, extractSwissPhones, parseOpeningHours,
   openingHoursLabel, extractFleetFromText, sanitizeFleet, sanitizeGallery,
-  extractContactsFromText, detectSignal, prospectScore, profitCalculation,
+  extractContactsFromText, detectSignal, machineMarkedSold, unsoldFleet,
+  sanitizeOpportunity, prospectScore, profitCalculation,
   marketComparison, validCoordinates, dueCallbacks,
 } from '../packages/types/src/enrichment.ts';
 import { buildBriefing, checkCandidates } from '../apps/worker/src/services/agent-api.service.ts';
@@ -47,6 +48,20 @@ test('signal detection', () => {
   assert.equal(detectSignal('Maschinenverkauf Occasionen'), 'for_sale');
   assert.equal(detectSignal('Betriebsauflösung'), 'liquidation');
   assert.equal(detectSignal('Wir bauen'), null);
+});
+test('radar never surfaces a machine stamped sold (RUBAG Hitachi case)', () => {
+  // Shape of RUBAG's Dec 2026 occasion flyer: Hitachi ZX35U, VERKAUFT/VENDU.
+  const flyer = 'HITACHI Minibagger Baujahr 2009 ZX35U Betr.-Std. ca. 3’400 h Gewicht 3’520 kg VERKAUFT / VENDU POWERTILT Nettopreis Fr. 19’990.– '
+    + 'YANMAR Minibagger ViO50 Baujahr 2022 Betr.-Std. ca. 1’000 h Nettopreis Fr. 50’990.–';
+  assert.equal(machineMarkedSold(flyer, 'Hitachi', 'ZX35U'), true);
+  assert.equal(machineMarkedSold(flyer, 'Yanmar', 'ViO50'), false);
+  const fleet = extractFleetFromText(flyer, 'https://rubag.ch/occasionen');
+  const unsold = unsoldFleet(flyer, fleet);
+  assert.ok(!unsold.some((f) => f.brand === 'Hitachi'));
+  assert.ok(unsold.some((f) => f.brand === 'Yanmar'));
+  // Agent submissions carrying a sold stamp are refused server-side.
+  assert.equal(sanitizeOpportunity({ machine: 'Hitachi ZX35U', company_name: 'RUBAG', source_url: 'https://rubag.ch/occasionen', evidence: 'ZX35U VERKAUFT / VENDU' }), null);
+  assert.ok(sanitizeOpportunity({ machine: 'Yanmar ViO50', company_name: 'RUBAG', source_url: 'https://rubag.ch/occasionen', evidence: 'ViO50 Nettopreis Fr. 50’990' }));
 });
 test('score transparent + calculator + market', () => {
   const company: any = { id: '1', name: 'X AG', canton: 'ZH', language: 'de', email: 'info@x.ch', verified_email: true,

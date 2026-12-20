@@ -7,7 +7,7 @@ import {
   FLEET_PAGE_HINTS, SALE_HINTS, detectSignal, extractContactsFromText,
   extractFleetFromText, extractGalleryFromHtml, extractOpeningHoursFromHtml,
   extractSwissPhones, htmlToText, normalizeSwissPhone, sanitizeFleet,
-  validCoordinates,
+  unsoldFleet, validCoordinates,
 } from '@/packages/types/src/enrichment.ts';
 import { fetchPublicHtml } from './company-discovery.service.ts';
 import { logoSourceWebsite } from './company-logo.ts';
@@ -87,13 +87,17 @@ export async function scrapeCompanyEnrichment(company: Company): Promise<Enrichm
     }
     const signal = detectSignal(`${page.url} ${text.slice(0, 4000)}`);
     if (signal && SALE_HINTS.some((h) => page.url.toLowerCase().includes(h))) {
-      const fleet = extractFleetFromText(text, page.url);
-      const machine = fleet.length ? `${fleet[0].brand}${fleet[0].model ? ' ' + fleet[0].model : ''}` : 'Machine (voir annonce)';
-      const price = /CHF\s?([\d'’\s]{3,})/i.exec(text)?.[1];
-      opportunities.push({ id: '', company_id: company.id, company_name: company.name, canton: company.canton,
-        machine, signal, source_url: page.url, published_at: null, detected_at: new Date().toISOString(),
-        price_chf: price ? Number(price.replace(/[^\d]/g, '')) || null : null, price_raw: price ? `CHF ${price.trim()}` : null,
-        status: 'new', evidence: text.slice(0, 300) });
+      // Skip machines stamped VERKAUFT/VENDU/sold on the page itself;
+      // if every named machine is sold, this page is not an opportunity.
+      const fleet = unsoldFleet(text, extractFleetFromText(text, page.url));
+      if (fleet.length) {
+        const machine = `${fleet[0].brand}${fleet[0].model ? ' ' + fleet[0].model : ''}`;
+        const price = /CHF\s?([\d'’\s]{3,})/i.exec(text)?.[1];
+        opportunities.push({ id: '', company_id: company.id, company_name: company.name, canton: company.canton,
+          machine, signal, source_url: page.url, published_at: null, detected_at: new Date().toISOString(),
+          price_chf: price ? Number(price.replace(/[^\d]/g, '')) || null : null, price_raw: price ? `CHF ${price.trim()}` : null,
+          status: 'new', evidence: fleet[0].evidence || text.slice(0, 300) });
+      }
     }
   }
   if (!(company.fleet || []).length && !patch.fleet) {
