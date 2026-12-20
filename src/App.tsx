@@ -97,6 +97,7 @@ export default function App() {
   // Depth of in-app history entries we pushed. Back at depth 0 would leave
   // the app, so a guard entry sits below it and asks first.
   const historyDepthRef = useRef(0);
+  const exitGuardArmedRef = useRef(false);
 
   const [focusedLeadId, setFocusedLeadId] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
@@ -133,13 +134,25 @@ export default function App() {
   // Real back navigation: each page is a history entry with its own URL,
   // so back from Affaires returns to the previous page instead of exiting.
   // A guard entry below the first page catches the exit attempt and asks.
+  // Chrome skips history entries added without a user gesture, so the
+  // guard is (re)armed on the first interaction and whenever back lands
+  // on the first page again.
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const armGuard = () => {
+      if (exitGuardArmedRef.current || historyDepthRef.current !== 0) return;
+      const url = new URL(window.location.href);
+      const tab = tabFromUrl(url);
+      window.history.replaceState({ jimmyExitGuard: true }, '', url);
+      window.history.pushState({ jimmyTab: tab, jimmyDepth: 0 }, '', urlForTab(url, tab));
+      exitGuardArmedRef.current = true;
+    };
     const url = new URL(window.location.href);
     const tab = tabFromUrl(url);
     window.history.replaceState({ jimmyExitGuard: true }, '', url);
     window.history.pushState({ jimmyTab: tab, jimmyDepth: 0 }, '', urlForTab(url, tab));
     historyDepthRef.current = 0;
+    exitGuardArmedRef.current = false;
 
     const onPopState = (event: PopStateEvent) => {
       const state = event.state as { jimmyExitGuard?: boolean; jimmyTab?: TabId; jimmyDepth?: number } | null;
@@ -154,9 +167,22 @@ export default function App() {
       setFocusedLeadId(nextUrl.searchParams.get('leadId'));
       setFocusedLogId(nextUrl.searchParams.get('logId'));
       setTargetsCanton(nextUrl.searchParams.get('canton'));
+      if (historyDepthRef.current === 0) {
+        // Back landed on the first page: re-arm so the next back asks.
+        exitGuardArmedRef.current = false;
+        armGuard();
+      }
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('pointerdown', armGuard);
+    window.addEventListener('keydown', armGuard);
+    window.addEventListener('touchstart', armGuard, { passive: true });
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('pointerdown', armGuard);
+      window.removeEventListener('keydown', armGuard);
+      window.removeEventListener('touchstart', armGuard);
+    };
     // Runs once on mount: installs the exit guard and the popstate sync.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -167,6 +193,7 @@ export default function App() {
       const url = urlForTab(new URL(window.location.href), activeTab);
       window.history.pushState({ jimmyTab: activeTab, jimmyDepth: 0 }, '', url);
       historyDepthRef.current = 0;
+      exitGuardArmedRef.current = true;
     }
   };
 

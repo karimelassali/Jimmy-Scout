@@ -1,5 +1,5 @@
 // JimiScout PWA Service Worker
-const CACHE_NAME = 'jimiscout-v5';
+const CACHE_NAME = 'jimiscout-v6';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
