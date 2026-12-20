@@ -181,7 +181,7 @@ export function JimmyChatModal({
                           label={p}
                           variant="secondary"
                           size="sm"
-                          icon={<ArrowUpRight className="w-3.5 h-3.5 text-[#FF6B00]" />}
+                          icon={<ArrowUpRight className="w-3.5 h-3.5 text-[#EA580C]" />}
                           onClick={() => void submitMessage(p)}
                         />
                       ))}
@@ -211,7 +211,7 @@ export function JimmyChatModal({
                       label={`Voir : ${NAVIGABLE_TABS[pendingNavigate].label}`}
                       variant="secondary"
                       size="sm"
-                      icon={<ArrowUpRight className="w-3.5 h-3.5 text-[#FF6B00]" />}
+                      icon={<ArrowUpRight className="w-3.5 h-3.5 text-[#EA580C]" />}
                       onClick={() => onNavigate(pendingNavigate)}
                     />
                   </div>

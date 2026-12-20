@@ -303,7 +303,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
     settings.is_active && settings.outreach_active && isSwissBusinessHoursNow();
   const dispatchTitle =
     !settings.is_active || !settings.outreach_active
-      ? 'Activez Jimy et l’envoi automatique pour envoyer un courriel.'
+      ? 'Activez Jimmy et l’envoi automatique pour envoyer un courriel.'
       : !isSwissBusinessHoursNow()
         ? 'Les envois sont disponibles du lundi au vendredi, de 08:30 à 17:00 (Zurich).'
         : 'Envoyer le prochain courriel de la file maintenant.';
@@ -321,7 +321,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
       if (!res.ok) {
         showToast(data.message || data.error || 'Impossible d’envoyer le courriel', true);
       } else {
-        showToast(`Jimy a envoyé un courriel à ${data.company} (${data.email})`);
+        showToast(`Jimmy a envoyé un courriel à ${data.company} (${data.email})`);
         await onRefreshLogs();
       }
     } catch (err: any) {
@@ -506,7 +506,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
             <StatusDot variant="warning" label="Journal des envois" />
             <span>Journal des envois · suivi SMTP</span>
           </div>
-          <h1 className="font-heading font-semibold text-2xl sm:text-3xl text-[#0B2240] tracking-tight mt-1">
+          <h1 className="font-heading font-semibold text-2xl sm:text-3xl text-[#0F172A] tracking-tight mt-1">
             Campagne de courriels
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
@@ -555,11 +555,11 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
             <span className="text-[11px] font-medium text-slate-500">
               Total envoyé
             </span>
-            <div className="w-8 h-8 rounded-lg bg-slate-100 text-[#0B2240] border border-slate-200 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-slate-100 text-[#0F172A] border border-slate-200 flex items-center justify-center">
               <Mail className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 font-heading font-bold text-2xl text-[#0B2240] tabular-nums">
+          <div className="mt-2 font-heading font-bold text-2xl text-[#0F172A] tabular-nums">
             {totalSentCount}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500">
@@ -574,12 +574,12 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
             <span className="text-[11px] font-medium text-slate-500">
               Limite du jour
             </span>
-            <div className="w-8 h-8 rounded-lg bg-orange-50 text-[#C94F00] border border-orange-200 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-orange-50 text-[#9A3412] border border-orange-200 flex items-center justify-center">
               <Send className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="font-heading font-bold text-2xl text-[#FF6B00] tabular-nums">
+            <span className="font-heading font-bold text-2xl text-[#EA580C] tabular-nums">
               {todaySentCount}
             </span>
             <span className="text-xs text-slate-400 font-medium">/ {settings.daily_limit} maximum</span>
@@ -623,11 +623,11 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
             <span className="text-[11px] font-medium text-slate-500">
               Cantons contactés
             </span>
-            <div className="w-8 h-8 rounded-lg bg-slate-100 text-[#0B2240] border border-slate-200 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-slate-100 text-[#0F172A] border border-slate-200 flex items-center justify-center">
               <Building2 className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 font-heading font-bold text-2xl text-[#0B2240] tabular-nums">
+          <div className="mt-2 font-heading font-bold text-2xl text-[#0F172A] tabular-nums">
             {cantonsReachedCount}
           </div>
           <div className="mt-2 flex items-center gap-1 flex-wrap text-[10px]">
@@ -648,23 +648,23 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
             <span className="text-[11px] font-medium text-slate-500">
               Langues
             </span>
-            <div className="w-8 h-8 rounded-lg bg-slate-100 text-[#0B2240] border border-slate-200 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-slate-100 text-[#0F172A] border border-slate-200 flex items-center justify-center">
               <Globe className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-2 flex items-center gap-2">
             <div className="text-xs">
-              <span className="font-bold text-[#0B2240]">{languageCounts.fr}</span>{' '}
+              <span className="font-bold text-[#0F172A]">{languageCounts.fr}</span>{' '}
               <span className="text-slate-400">FR</span>
             </div>
             <span className="text-slate-300">·</span>
             <div className="text-xs">
-              <span className="font-bold text-[#0B2240]">{languageCounts.de}</span>{' '}
+              <span className="font-bold text-[#0F172A]">{languageCounts.de}</span>{' '}
               <span className="text-slate-400">DE</span>
             </div>
             <span className="text-slate-300">·</span>
             <div className="text-xs">
-              <span className="font-bold text-[#0B2240]">{languageCounts.it}</span>{' '}
+              <span className="font-bold text-[#0F172A]">{languageCounts.it}</span>{' '}
               <span className="text-slate-400">IT</span>
             </div>
           </div>
@@ -690,7 +690,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                 setCurrentPage(1);
               }}
               placeholder="Chercher une société, une adresse, un canton, un sujet ou un message…"
-              className="w-full pl-10 pr-10 py-2.5 bg-slate-50 hover:bg-slate-100/70 focus:bg-white text-xs sm:text-sm text-slate-800 rounded-lg border border-slate-200 focus:border-[#0B2240] focus:ring-2 focus:ring-[#0B2240]/10 transition-colors outline-none"
+              className="w-full pl-10 pr-10 py-2.5 bg-slate-50 hover:bg-slate-100/70 focus:bg-white text-xs sm:text-sm text-slate-800 rounded-lg border border-slate-200 focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 transition-colors outline-none"
             />
             {searchQuery && (
               <button
@@ -708,7 +708,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
             <button
               type="button"
               onClick={resetFilters}
-              className="h-9 px-3 rounded-lg bg-orange-50 hover:bg-orange-100 text-[#C94F00] border border-orange-200 font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start lg:self-auto"
+              className="h-9 px-3 rounded-lg bg-orange-50 hover:bg-orange-100 text-[#9A3412] border border-orange-200 font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start lg:self-auto"
             >
               <X className="w-3.5 h-3.5" />
               <span>Effacer les filtres</span>
@@ -732,7 +732,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                 }}
                 className={`px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
                   isActive
-                    ? 'bg-[#0B2240] text-white'
+                    ? 'bg-[#0F172A] text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
                 }`}
               >
@@ -770,7 +770,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                 }}
                 className={`px-2.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-[#0B2240] text-white shadow-2xs font-semibold'
+                    ? 'bg-[#0F172A] text-white shadow-2xs font-semibold'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
                 }`}
               >
@@ -825,9 +825,9 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
 
       {/* FLOATING BULK SELECTION ACTION BAR */}
       {selectedLogIds.length > 0 && (
-        <div className="bg-[#0B2240] text-white rounded-xl px-5 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2">
+        <div className="bg-[#0F172A] text-white rounded-xl px-5 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2">
           <div className="flex items-center gap-3">
-            <span className="w-2 h-2 rounded-full bg-[#FF6B00]" />
+            <span className="w-2 h-2 rounded-[10px] bg-[#EA580C]" />
             <span className="font-semibold text-xs sm:text-sm">
               {selectedLogIds.length} {selectedLogIds.length === 1 ? 'courriel choisi' : 'courriels choisis'}
             </span>
@@ -857,7 +857,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
         {/* Table Top Bar */}
         <div className="p-4 sm:px-6 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
           <div className="flex items-center gap-2">
-            <h2 className="font-heading font-medium text-sm sm:text-base text-[#0B2240]">
+            <h2 className="font-heading font-medium text-sm sm:text-base text-[#0F172A]">
               Registre des demandes envoyées
             </h2>
             <span className="text-xs text-slate-500 font-medium">
@@ -889,21 +889,21 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
             <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#1A73E8] mx-auto flex items-center justify-center">
               <MailCheck className="w-6 h-6" />
             </div>
-            <h3 className="font-heading font-bold text-base text-[#0B2240]">
+            <h3 className="font-heading font-bold text-base text-[#0F172A]">
               {logs.length === 0
                 ? 'Aucun courriel envoyé pour le moment'
                 : 'Aucun courriel ne correspond aux filtres'}
             </h3>
             <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
               {logs.length === 0
-                ? 'Quand Jimy travaille, il envoie les demandes pendant les heures suisses, de 08 h 30 à 17 h 00.'
+                ? 'Quand Jimmy travaille, il envoie les demandes pendant les heures suisses, de 08 h 30 à 17 h 00.'
                 : 'Changez la recherche ou effacez les filtres.'}
             </p>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="mt-2 h-9 px-4 rounded-lg bg-slate-100 text-[#0B2240] border border-slate-200 font-medium text-xs hover:bg-slate-200 transition-colors cursor-pointer"
+                className="mt-2 h-9 px-4 rounded-lg bg-slate-100 text-[#0F172A] border border-slate-200 font-medium text-xs hover:bg-slate-200 transition-colors cursor-pointer"
               >
                 Effacer tous les filtres
               </button>
@@ -1039,7 +1039,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
 
                       {/* Recipient Contractor */}
                       <td className="py-3 px-3">
-                        <div className="font-bold text-[#0B2240] hover:text-[#1A73E8] transition-colors flex items-center gap-1.5">
+                        <div className="font-bold text-[#0F172A] hover:text-[#1A73E8] transition-colors flex items-center gap-1.5">
                           <span>{compName}</span>
                           {comp?.phone && (
                             <span className="text-[10px] text-slate-400 font-normal">
@@ -1082,7 +1082,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                       {/* Canton & Language */}
                       <td className="py-3 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[#0B2240] font-mono font-bold text-[11px] border border-slate-200">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[#0F172A] font-mono font-bold text-[11px] border border-slate-200">
                             {canton}
                           </span>
                           <span
@@ -1117,7 +1117,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                       <td className="py-3 px-3 whitespace-nowrap">
                         {(log.delivery_status === 'delivered' ||
                           log.delivery_status === 'accepted') && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                             <span>
                               {log.delivery_status === 'accepted'
@@ -1127,14 +1127,14 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                           </span>
                         )}
                         {log.delivery_status === 'simulated' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold text-[11px]">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] bg-purple-50 text-purple-700 border border-purple-200 font-semibold text-[11px]">
                             <Sparkles className="w-3 h-3 text-purple-600" />
                             <span>Simulé</span>
                           </span>
                         )}
                         {(log.delivery_status === 'bounced' ||
                           log.delivery_status === 'failed') && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[11px]">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[11px]">
                             <AlertCircle className="w-3 h-3 text-rose-600" />
                             <span className="capitalize">{log.delivery_status}</span>
                           </span>
@@ -1142,7 +1142,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                         {(log.delivery_status === 'deferred' ||
                           log.delivery_status === 'sending' ||
                           log.delivery_status === 'queued') && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[11px] capitalize">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[11px] capitalize">
                             <span>{log.delivery_status}</span>
                           </span>
                         )}
@@ -1288,7 +1288,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
               <button
                 type="button"
                 onClick={closeLogModal}
-                className="w-8 h-8 rounded-full hover:bg-slate-200/80 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-[10px] hover:bg-slate-200/80 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1296,7 +1296,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
 
             {/* Email Metadata Card (Gmail Style) */}
             <div className="px-6 py-4 border-b border-slate-100 bg-white space-y-3">
-              <h3 className="font-heading font-bold text-lg sm:text-xl text-[#0B2240] leading-snug">
+              <h3 className="font-heading font-bold text-lg sm:text-xl text-[#0F172A] leading-snug">
                 {activeModalLog.subject}
               </h3>
 
@@ -1306,7 +1306,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                   <div className="flex items-center gap-2">
                     <span className="text-slate-400 font-medium w-12 shrink-0">De :</span>
                     <span className="font-semibold text-slate-800">
-                      {settings.sender_name} - JIMY EXPORT
+                      {settings.sender_name} - JIMI EXPORT
                     </span>
                     <span className="text-slate-500 font-mono text-[11px]">
                       &lt;{settings.sender_email}&gt;
@@ -1320,7 +1320,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                 {/* To line */}
                 <div className="flex items-center gap-2">
                   <span className="text-slate-400 font-medium w-12 shrink-0">À :</span>
-                  <span className="font-semibold text-[#0B2240]">
+                  <span className="font-semibold text-[#0F172A]">
                     {activeModalLog.company_name ||
                       companyById.get(activeModalLog.company_id)?.name ||
                       'Société suisse'}
@@ -1411,7 +1411,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
                 <button
                   type="button"
                   onClick={closeLogModal}
-                  className="h-8 px-4 rounded-xl bg-[#0B2240] hover:bg-[#07172b] text-white text-xs font-semibold transition-colors cursor-pointer"
+                  className="h-8 px-4 rounded-xl bg-[#0F172A] hover:bg-[#07172b] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Fermer
                 </button>
@@ -1430,7 +1430,7 @@ export const OutboundEmailsScreen: React.FC<OutboundEmailsScreenProps> = ({
             </div>
 
             <div className="text-center space-y-1.5">
-              <h3 className="font-heading font-bold text-lg text-[#0B2240]">
+              <h3 className="font-heading font-bold text-lg text-[#0F172A]">
                 Supprimer ce courriel de l’historique ?
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed">

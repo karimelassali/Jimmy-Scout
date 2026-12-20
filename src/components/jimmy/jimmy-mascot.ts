@@ -23,9 +23,9 @@ export const JIMMY_MASCOT_SRC: Record<JimmyMascotState, string> = {
 };
 
 export const JIMMY_MASCOT_ALT: Record<JimmyMascotState, string> = {
-  working: 'Jimy travaille — il cherche des occasions',
-  sleeping: 'Jimy dort — l’application est en pause',
-  waiting: 'Jimy attend — il guette la prochaine occasion',
+  working: 'Jimmy travaille — il cherche des occasions',
+  sleeping: 'Jimmy dort — l’application est en pause',
+  waiting: 'Jimmy attend — il guette la prochaine occasion',
 };
 
 export function getJimmyMascotState(input: {

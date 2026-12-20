@@ -365,7 +365,7 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
                           }`}
                         >
                           <span
-                            className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                            className={`w-4 h-4 rounded-[10px] flex items-center justify-center shrink-0 ${
                               isSelected
                                 ? 'bg-[#1A73E8] text-white'
                                 : 'border border-[#DADCE0]'

@@ -121,6 +121,8 @@ interface LeadsScreenProps {
   onRefreshLeads: () => Promise<void>;
   openInboundModalInitially?: boolean;
   onInboundModalClose?: () => void;
+  /** Inside Affaires > Dossiers: hide the duplicate page heading. */
+  embedded?: boolean;
 }
 
 export const LeadsScreen: React.FC<LeadsScreenProps> = ({
@@ -133,6 +135,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
   onRefreshLeads,
   openInboundModalInitially = false,
   onInboundModalClose,
+  embedded = false,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<
@@ -188,7 +191,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
   const [copiedId, setCopiedId] = useState(false);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('jimy_saved_deals_v1');
+      const saved = localStorage.getItem('jimmy_saved_deals_v1');
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -253,7 +256,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
     setReplyBody(
       `Bonjour ${lead.contact_name || ''},\n\nMerci pour votre retour concernant ${
         lead.machinery_detected[0]?.make_model || 'vos machines'
-      }.\nPouvez-vous nous confirmer la disponibilité pour une courte visite sur votre parc cette semaine ?\n\nCordialement,\nJIMY EXPORT`
+      }.\nPouvez-vous nous confirmer la disponibilité pour une courte visite sur votre parc cette semaine ?\n\nCordialement,\nJIMI EXPORT`
     );
   };
 
@@ -280,7 +283,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
       const exists = prev.includes(id);
       const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
       try {
-        localStorage.setItem('jimy_saved_deals_v1', JSON.stringify(next));
+        localStorage.setItem('jimmy_saved_deals_v1', JSON.stringify(next));
       } catch {
         // ignore storage errors
       }
@@ -416,7 +419,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
       setBookmarkedIds((prev) => {
         const next = prev.filter((id) => id !== leadToDelete.id);
         try {
-          localStorage.setItem('jimy_saved_deals_v1', JSON.stringify(next));
+          localStorage.setItem('jimmy_saved_deals_v1', JSON.stringify(next));
         } catch {}
         return next;
       });
@@ -432,7 +435,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
   const handleCopyPitch = () => {
     if (!selectedModalLead) return;
     const machinery = selectedModalLead.machinery_detected[0];
-    const text = `Résumé du dossier Jimy :\nSociété : ${selectedModalLead.company_name} (${selectedModalLead.canton})\nMachine : ${machinery?.make_model || 'Machine de chantier'} (${machinery?.year || 'Non indiqué'})\nPrix demandé : ${machinery?.asking_price || 'Prix sur demande'}\nContact : ${selectedModalLead.contact_name} (${selectedModalLead.contact_phone || selectedModalLead.sender_email})\nRésumé : ${selectedModalLead.ai_summary}`;
+    const text = `Résumé du dossier Jimmy :\nSociété : ${selectedModalLead.company_name} (${selectedModalLead.canton})\nMachine : ${machinery?.make_model || 'Machine de chantier'} (${machinery?.year || 'Non indiqué'})\nPrix demandé : ${machinery?.asking_price || 'Prix sur demande'}\nContact : ${selectedModalLead.contact_name} (${selectedModalLead.contact_phone || selectedModalLead.sender_email})\nRésumé : ${selectedModalLead.ai_summary}`;
     navigator.clipboard.writeText(text);
     setCopiedId(true);
     setTimeout(() => setCopiedId(false), 2000);
@@ -607,7 +610,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
   };
 
   return (
-    <div className="space-y-8 pb-24 md:pb-12">
+    <div className={embedded ? "space-y-4" : "space-y-6 pb-24 md:pb-12"}>
       {/* Snackbar Toast */}
       {toast && (
         <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-xl px-4">
@@ -624,18 +627,20 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
 
       {/* Page heading and actions */}
       <section className="flex flex-col gap-5 pt-2 sm:flex-row sm:items-end sm:justify-between">
+        {!embedded && (
         <div className="max-w-2xl">
           <div className="mb-2 flex items-center gap-2 text-xs text-slate-500">
             <StatusDot variant="warning" label="Dossiers" />
             <span>{activeLeads.length} réponses — {dealLeads.length} dossier{dealLeads.length === 1 ? '' : 's'} actif{dealLeads.length === 1 ? '' : 's'} · {reviewLeads.length} à vérifier</span>
           </div>
-          <h1 className="font-heading text-3xl font-medium leading-tight text-[#0B2240] sm:text-4xl">
+          <h1 className="text-[22px] font-bold leading-tight text-[#0F172A]">
             Dossiers de machines
           </h1>
           <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">
             Les réponses des vendeurs, les visites et les prix sont réunis ici, du premier contact à l’achat.
           </p>
         </div>
+        )}
 
         <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
           <Button
@@ -661,21 +666,21 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
 
       {/* Search and dossier filters */}
       <section className="space-y-4 border-b border-slate-200 pb-4">
-        <div className="relative flex h-11 max-w-xl items-center rounded-lg border border-slate-200 bg-white px-3 focus-within:border-[#0B2240]">
+        <div className="relative flex h-11 max-w-xl items-center rounded-lg border border-slate-200 bg-white px-3 focus-within:border-[#0F172A]">
           <Search className="w-4 h-4 text-slate-400 mr-3 shrink-0" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Rechercher une machine, une société, un vendeur ou un message"
-            className="w-full bg-transparent text-sm text-[#0B2240] placeholder:text-slate-400 focus:outline-none"
+            className="w-full bg-transparent text-sm text-[#0F172A] placeholder:text-slate-400 focus:outline-none"
             aria-label="Rechercher dans les dossiers"
           />
           {searchTerm && (
             <button
               type="button"
               onClick={() => setSearchTerm('')}
-              className="text-slate-400 hover:text-[#0B2240] p-1 cursor-pointer"
+              className="text-slate-400 hover:text-[#0F172A] p-1 cursor-pointer"
               aria-label="Effacer la recherche"
             >
               <X className="w-4 h-4" />
@@ -718,9 +723,9 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
       {/* Responsive deal cards: dossiers and replies to verify in one list */}
       {selectedFilter === 'review' && (
         <div>
-          <h2 className="font-heading text-xl font-medium text-[#0B2240]">Réponses à vérifier</h2>
+          <h2 className="font-heading text-xl font-medium text-[#0F172A]">Réponses à vérifier</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Jimy n’a pas identifié de machine précise dans ces messages. Elles n’affectent pas vos dossiers tant que vous ne les y placez pas.
+            Jimmy n’a pas identifié de machine précise dans ces messages. Elles n’affectent pas vos dossiers tant que vous ne les y placez pas.
           </p>
         </div>
       )}
@@ -732,7 +737,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-semibold text-[#0B2240]">{lead.company_name || lead.sender_email}</span>
+                      <span className="font-semibold text-[#0F172A]">{lead.company_name || lead.sender_email}</span>
                       <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Réponse à vérifier</span>
                       <span className="text-xs text-slate-500 tabular-nums">{formatRelativeTimeFr(lead.received_at)}</span>
                     </div>
@@ -742,8 +747,8 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
-                    <button type="button" onClick={() => openLeadModal(lead, 'email')} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-[#0B2240] hover:bg-slate-50">Lire le message</button>
-                    <button type="button" onClick={() => moveToDossiers(lead)} className="h-10 rounded-lg bg-[#0B2240] px-3 text-xs font-medium text-white hover:bg-[#173863]">Créer un dossier</button>
+                    <button type="button" onClick={() => openLeadModal(lead, 'email')} className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-[#0F172A] hover:bg-slate-50">Lire le message</button>
+                    <button type="button" onClick={() => moveToDossiers(lead)} className="h-10 rounded-lg bg-[#0F172A] px-3 text-xs font-medium text-white hover:bg-[#1E293B]">Créer un dossier</button>
                   </div>
                 </div>
               </article>
@@ -770,7 +775,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
               <div className="space-y-5">
                 <div className="flex items-start justify-between gap-3 text-xs text-slate-500">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-medium text-[#0B2240]">
+                    <span className="font-medium text-[#0F172A]">
                       {lead.company_name || lead.sender_email}
                     </span>
                     <span>Canton {lead.canton || 'CH'}</span>
@@ -790,8 +795,8 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                       aria-label={isBookmarked ? 'Retirer des favoris' : 'Ajouter aux favoris'}
                       className={`flex h-8 items-center justify-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
                         isBookmarked
-                          ? 'border-orange-200 bg-orange-50 text-[#C44F00]'
-                          : 'text-slate-500 border-slate-200 hover:bg-slate-100 hover:text-[#0B2240]'
+                          ? 'border-orange-200 bg-orange-50 text-[#9A3412]'
+                          : 'text-slate-500 border-slate-200 hover:bg-slate-100 hover:text-[#0F172A]'
                       }`}
                     >
                       <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-current' : ''}`} />
@@ -812,7 +817,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 {/* Primary Machine Make/Model & Asking Price */}
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                   <div className="min-w-0">
-                    <h2 className="font-heading text-xl font-medium leading-7 text-[#0B2240]">
+                    <h2 className="font-heading text-xl font-medium leading-7 text-[#0F172A]">
                       {primaryMachine?.make_model || 'Machine de chantier'}
                     </h2>
                     <div className="text-xs text-slate-500 mt-1">
@@ -835,7 +840,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                   </div>
 
                   <div className="shrink-0 text-left sm:text-right">
-                    <div className="font-mono text-xl font-medium tabular-nums text-[#C44F00]">
+                    <div className="font-mono text-xl font-medium tabular-nums text-[#9A3412]">
                       {primaryMachine?.asking_price || 'Prix sur demande'}
                     </div>
                     {chfEquiv > 0 && parsedPrice.currency !== 'CHF' && (
@@ -849,11 +854,11 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 <div className="space-y-2" aria-label={`Avancement du dossier : ${statusLabels[lead.lead_status]}`}>
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-slate-500">Avancement</span>
-                    <span className="font-medium text-[#0B2240]">{statusLabels[lead.lead_status]}</span>
+                    <span className="font-medium text-[#0F172A]">{statusLabels[lead.lead_status]}</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full rounded-full bg-[#FF6B00]"
+                      className="h-full rounded-[10px] bg-[#EA580C]"
                       style={{ width: `${dealProgress}%` }}
                       role="progressbar"
                       aria-valuemin={0}
@@ -871,7 +876,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
 
                 {lead.machinery_detected.length > 1 && (
                   <div className="border-l-2 border-slate-200 pl-3 text-xs text-slate-600">
-                    <span className="font-medium text-[#0B2240]">Autres machines : </span>
+                    <span className="font-medium text-[#0F172A]">Autres machines : </span>
                     {lead.machinery_detected
                       .slice(1)
                       .map((m) => `${m.make_model} (${m.asking_price || 'Prix sur demande'})`)
@@ -879,15 +884,15 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                   </div>
                 )}
 
-                {/* Jimy's concise reading of the reply */}
+                {/* Jimmy's concise reading of the reply */}
                 <div className="space-y-2 rounded-xl bg-slate-50 p-4">
                   <div className="text-[11px] font-medium text-slate-500 flex items-center justify-between">
-                    <span>Résumé de Jimy</span>
+                    <span>Résumé de Jimmy</span>
                     <span className="font-mono">
                       Intérêt : {lead.match_score || 90}%
                     </span>
                   </div>
-                  <p className="text-sm text-[#0B2240] leading-relaxed">
+                  <p className="text-sm text-[#0F172A] leading-relaxed">
                     {cleanQuotedEmailBody(lead.ai_summary || lead.raw_body)}
                   </p>
                   {isAiUnavailableSummary(lead.ai_summary) && (
@@ -895,9 +900,9 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                       type="button"
                       onClick={() => handleReanalyseLead(lead)}
                       disabled={isReanalysing}
-                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-[#0B2240] hover:bg-slate-50 disabled:opacity-50"
+                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-[#0F172A] hover:bg-slate-50 disabled:opacity-50"
                     >
-                      <RefreshCw className="w-3.5 h-3.5 text-[#FF6B00]" />
+                      <RefreshCw className="w-3.5 h-3.5 text-[#EA580C]" />
                       {isReanalysing ? 'Analyse en cours…' : 'Réanalyser avec l’IA'}
                     </button>
                   )}
@@ -906,12 +911,12 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 {typeof lead.deal_score === 'number' && (
                   <div className="space-y-3 rounded-xl border border-slate-200 p-4">
                     <div className="flex items-center justify-between gap-3">
-                      <div><div className="text-[11px] text-slate-500">Score de l’affaire</div><div className="text-2xl font-medium text-[#0B2240] tabular-nums">{lead.deal_score}/100</div></div>
-                      {lead.market_price_low_chf && lead.market_price_high_chf ? <div className="text-right"><div className="text-[11px] text-slate-500">Prix estimé</div><div className="text-sm font-medium text-[#0B2240] tabular-nums">CHF {lead.market_price_low_chf.toLocaleString('fr-CH')} – {lead.market_price_high_chf.toLocaleString('fr-CH')}</div><div className="text-[10px] text-slate-500">Confiance {lead.market_price_confidence === 'high' ? 'forte' : lead.market_price_confidence === 'medium' ? 'moyenne' : 'faible'}</div></div> : null}
+                      <div><div className="text-[11px] text-slate-500">Score de l’affaire</div><div className="text-2xl font-medium text-[#0F172A] tabular-nums">{lead.deal_score}/100</div></div>
+                      {lead.market_price_low_chf && lead.market_price_high_chf ? <div className="text-right"><div className="text-[11px] text-slate-500">Prix estimé</div><div className="text-sm font-medium text-[#0F172A] tabular-nums">CHF {lead.market_price_low_chf.toLocaleString('fr-CH')} – {lead.market_price_high_chf.toLocaleString('fr-CH')}</div><div className="text-[10px] text-slate-500">Confiance {lead.market_price_confidence === 'high' ? 'forte' : lead.market_price_confidence === 'medium' ? 'moyenne' : 'faible'}</div></div> : null}
                     </div>
                     {lead.negotiation_opening_chf && lead.negotiation_max_chf ? <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-lg bg-slate-50 p-3"><span className="text-slate-500">Premier prix</span><div className="font-medium text-[#0B2240]">CHF {(lead.negotiation_opening_chf || 0).toLocaleString('fr-CH')}</div></div>
-                      <div className="rounded-lg bg-slate-50 p-3"><span className="text-slate-500">Prix maximum</span><div className="font-medium text-[#0B2240]">CHF {(lead.negotiation_max_chf || 0).toLocaleString('fr-CH')}</div></div>
+                      <div className="rounded-lg bg-slate-50 p-3"><span className="text-slate-500">Premier prix</span><div className="font-medium text-[#0F172A]">CHF {(lead.negotiation_opening_chf || 0).toLocaleString('fr-CH')}</div></div>
+                      <div className="rounded-lg bg-slate-50 p-3"><span className="text-slate-500">Prix maximum</span><div className="font-medium text-[#0F172A]">CHF {(lead.negotiation_max_chf || 0).toLocaleString('fr-CH')}</div></div>
                     </div> : null}
                     {typeof lead.seller_reliability_score === 'number' && <div className="text-[11px] text-slate-600">Vendeur : {lead.seller_reliability_score}/100 · {lead.seller_history_summary}</div>}
                     {!!lead.missing_information?.length && <div className="text-[11px] text-amber-800 bg-amber-50 rounded-lg px-2.5 py-2">À demander : {lead.missing_information.join(', ')}</div>}
@@ -921,16 +926,16 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
 
                 {/* Active Follow-up / Inspection Banner if scheduled */}
                 {(lead.next_action || lead.inspection_date) && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg border-l-2 border-[#FF6B00] bg-slate-50 px-3.5 py-2 text-xs text-[#0B2240]">
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border-l-2 border-[#EA580C] bg-slate-50 px-3.5 py-2 text-xs text-[#0F172A]">
                     {lead.next_action && (
                       <span className="inline-flex items-center gap-1 font-medium">
-                        <ClipboardList className="w-3.5 h-3.5 text-[#FF6B00]" />
+                        <ClipboardList className="w-3.5 h-3.5 text-[#EA580C]" />
                         Suite : {lead.next_action}
                       </span>
                     )}
                     {lead.inspection_date && (
                       <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-600">
-                        <Calendar className="w-3.5 h-3.5 text-[#FF6B00]" />
+                        <Calendar className="w-3.5 h-3.5 text-[#EA580C]" />
                         Visite : {isoToFrDate(lead.inspection_date)}
                       </span>
                     )}
@@ -943,7 +948,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 <div className="flex flex-col gap-3 text-xs sm:flex-row sm:items-center sm:justify-between">
                   <div className="truncate text-slate-600">
                     <span className="text-slate-400">Vendeur : </span>
-                    <span className="font-medium text-[#0B2240]">
+                    <span className="font-medium text-[#0F172A]">
                       {lead.contact_name || lead.sender_email}
                     </span>
                   </div>
@@ -955,7 +960,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                       onChange={(e) =>
                         onUpdateLeadStatus(lead.id, e.target.value as DealStatus)
                       }
-                      className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#0B2240] transition-colors hover:bg-slate-50 focus:outline-none"
+                      className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-slate-50 focus:outline-none"
                     >
                       {(Object.keys(statusLabels) as DealStatus[])
                         .filter((k) => k !== 'deleted')
@@ -971,7 +976,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                   <a
                     href={telHref}
-                    className="col-span-2 flex h-11 min-w-[160px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#FF6B00] text-xs font-medium text-white transition-colors hover:bg-[#E05E00] sm:col-span-1 sm:text-sm"
+                    className="col-span-2 flex h-11 min-w-[160px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#EA580C] text-xs font-medium text-white transition-colors hover:bg-[#C2410C] sm:col-span-1 sm:text-sm"
                   >
                     <PhoneCall className="w-4 h-4" />
                     <span>
@@ -982,16 +987,16 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => openLeadModal(lead, 'crm')}
-                    className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-[#0B2240] transition-colors hover:bg-slate-50"
+                    className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-[#0F172A] transition-colors hover:bg-slate-50"
                   >
-                    <Calendar className="w-3.5 h-3.5 text-[#FF6B00]" />
+                    <Calendar className="w-3.5 h-3.5 text-[#EA580C]" />
                     <span>Suivi et visite</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => openLeadModal(lead, 'reply')}
-                    className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-[#0B2240] transition-colors hover:bg-slate-50"
+                    className="flex h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-medium text-[#0F172A] transition-colors hover:bg-slate-50"
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
                     <span>Répondre</span>
@@ -1015,22 +1020,22 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
 
       {filteredItems.length === 0 && (
         <div className="mx-auto flex max-w-xl flex-col items-center px-4 py-12 text-center sm:py-16">
-          <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#0B2240] shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
+          <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
             <Inbox className="h-5 w-5" strokeWidth={1.5} />
           </div>
-          <h3 className="font-heading text-xl font-medium text-[#0B2240]">
+          <h3 className="font-heading text-xl font-medium text-[#0F172A]">
             {activeLeads.length === 0 ? 'Le premier dossier arrivera ici' : 'Aucun dossier ne correspond'}
           </h3>
           <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
             {activeLeads.length === 0
-              ? 'Quand un vendeur répond, Jimy rassemble la machine, le prix et le contact dans un dossier prêt à suivre.'
+              ? 'Quand un vendeur répond, Jimmy rassemble la machine, le prix et le contact dans un dossier prêt à suivre.'
               : 'Modifiez la recherche ou revenez à tous les dossiers.'}
           </p>
           {activeLeads.length === 0 ? (
             <button
               type="button"
               onClick={() => setShowInboundModal(true)}
-              className="mt-6 flex h-10 items-center gap-2 rounded-lg bg-[#0B2240] px-4 text-sm font-medium text-white transition-colors hover:bg-[#173863]"
+              className="mt-6 flex h-10 items-center gap-2 rounded-lg bg-[#0F172A] px-4 text-sm font-medium text-white transition-colors hover:bg-[#1E293B]"
             >
               <Mail className="h-4 w-4" />
               Coller une réponse
@@ -1050,7 +1055,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                   <span className="mx-1.5">·</span>
                   <span>Canton {selectedModalLead.canton}</span>
                 </div>
-                <h3 className="mt-1 font-heading text-lg font-medium text-[#0B2240]">
+                <h3 className="mt-1 font-heading text-lg font-medium text-[#0F172A]">
                   {selectedModalLead.machinery_detected[0]?.make_model ||
                     sanitizeDisplaySubject(selectedModalLead.raw_subject, selectedModalLead.company_name) ||
                     'Offre d’une société'}
@@ -1072,8 +1077,8 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 onClick={() => setModalTab('email')}
                 className={`whitespace-nowrap rounded-md px-4 py-2 transition-colors ${
                   modalTab === 'email'
-                    ? 'bg-[#0B2240] text-white'
-                    : 'text-slate-600 hover:text-[#0B2240]'
+                    ? 'bg-[#0F172A] text-white'
+                    : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
               >
                 Courriel reçu
@@ -1083,8 +1088,8 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 onClick={() => setModalTab('crm')}
                 className={`whitespace-nowrap rounded-md px-4 py-2 transition-colors ${
                   modalTab === 'crm'
-                    ? 'bg-[#0B2240] text-white'
-                    : 'text-slate-600 hover:text-[#0B2240]'
+                    ? 'bg-[#0F172A] text-white'
+                    : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
               >
                 Suivi, visite et appels
@@ -1094,8 +1099,8 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 onClick={() => setModalTab('reply')}
                 className={`whitespace-nowrap rounded-md px-4 py-2 transition-colors ${
                   modalTab === 'reply'
-                    ? 'bg-[#0B2240] text-white'
-                    : 'text-slate-600 hover:text-[#0B2240]'
+                    ? 'bg-[#0F172A] text-white'
+                    : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
               >
                 Répondre ({selectedModalLead.reply_history?.length || 0})
@@ -1106,18 +1111,18 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
               <div className="space-y-4">
                 <div className="text-xs text-slate-500">
                   De :{' '}
-                  <span className="font-mono text-[#0B2240]">
+                  <span className="font-mono text-[#0F172A]">
                     {selectedModalLead.sender_email}
                   </span>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-4 font-body text-sm leading-relaxed whitespace-pre-wrap text-[#0B2240]">
+                <div className="rounded-xl bg-slate-50 p-4 font-body text-sm leading-relaxed whitespace-pre-wrap text-[#0F172A]">
                   {cleanQuotedEmailBody(selectedModalLead.raw_body)}
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
                   <button
                     onClick={handleCopyPitch}
-                    className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0B2240] text-xs font-medium text-white transition-colors hover:bg-[#173863] sm:text-sm"
+                    className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F172A] text-xs font-medium text-white transition-colors hover:bg-[#1E293B] sm:text-sm"
                   >
                     <Copy className="w-4 h-4" />
                     <span>{copiedId ? 'Résumé copié' : 'Copier le résumé'}</span>
@@ -1126,7 +1131,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                   {selectedModalLead.contact_phone && (
                     <a
                       href={`tel:${selectedModalLead.contact_phone.replace(/\s+/g, '')}`}
-                      className="flex h-11 items-center justify-center gap-2 rounded-lg bg-[#FF6B00] px-6 text-xs font-medium text-white transition-colors hover:bg-[#E05E00] sm:text-sm"
+                      className="flex h-11 items-center justify-center gap-2 rounded-lg bg-[#EA580C] px-6 text-xs font-medium text-white transition-colors hover:bg-[#C2410C] sm:text-sm"
                     >
                       <PhoneCall className="w-4 h-4" />
                       <span>Appeler le vendeur</span>
@@ -1149,7 +1154,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                         value={crmNextAction}
                         onChange={(e) => setCrmNextAction(e.target.value)}
                         placeholder="Ex. demander les photos de la plaque et de la pompe"
-                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 text-[#0B2240]"
+                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 text-[#0F172A]"
                       />
                     </div>
                     <div>
@@ -1163,7 +1168,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                         value={crmNextActionDue}
                         onChange={(e) => setCrmNextActionDue(e.target.value)}
                         placeholder="jj/mm/aaaa"
-                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 text-[#0B2240]"
+                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 text-[#0F172A]"
                       />
                     </div>
                   </div>
@@ -1180,7 +1185,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                         value={crmInspectionDate}
                         onChange={(e) => setCrmInspectionDate(e.target.value)}
                         placeholder="jj/mm/aaaa"
-                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 text-[#0B2240]"
+                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 text-[#0F172A]"
                       />
                     </div>
                     <div>
@@ -1194,7 +1199,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                           value={crmInspectionLocation}
                           onChange={(e) => setCrmInspectionLocation(e.target.value)}
                           placeholder="Dépôt de Berne…"
-                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 text-[#0B2240]"
+                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 text-[#0F172A]"
                         />
                       </div>
                     </div>
@@ -1209,7 +1214,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                         type="number"
                         value={crmEstBuyChf}
                         onChange={(e) => setCrmEstBuyChf(e.target.value)}
-                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-[#0B2240]"
+                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-[#0F172A]"
                       />
                     </div>
                     <div>
@@ -1220,7 +1225,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                         type="number"
                         value={crmEstResaleChf}
                         onChange={(e) => setCrmEstResaleChf(e.target.value)}
-                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-[#0B2240]"
+                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-[#0F172A]"
                       />
                     </div>
                     <div>
@@ -1231,7 +1236,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                         type="number"
                         value={crmActualBuyChf}
                         onChange={(e) => setCrmActualBuyChf(e.target.value)}
-                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-[#0B2240]"
+                        className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-[#0F172A]"
                       />
                     </div>
                   </div>
@@ -1245,14 +1250,14 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                       value={crmInspectionNotes}
                       onChange={(e) => setCrmInspectionNotes(e.target.value)}
                       placeholder="Train de roulement 70 %, moteur sec, certificat CE…"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-[#0B2240]"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-[#0F172A]"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={isSavingCrm}
-                    className="flex h-10 items-center gap-2 rounded-lg bg-[#0B2240] px-5 text-xs font-medium text-white hover:bg-[#173863]"
+                    className="flex h-10 items-center gap-2 rounded-lg bg-[#0F172A] px-5 text-xs font-medium text-white hover:bg-[#1E293B]"
                   >
                     <Check className="w-4 h-4" />
                     <span>{isSavingCrm ? 'Enregistrement…' : 'Enregistrer le suivi et le prix'}</span>
@@ -1261,14 +1266,14 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
 
                 {/* Phone Call Log */}
                 <div className="pt-4 border-t border-slate-200 space-y-3">
-                  <h4 className="font-heading text-sm font-medium text-[#0B2240]">
+                  <h4 className="font-heading text-sm font-medium text-[#0F172A]">
                     Historique des appels
                   </h4>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <select
                       value={callOutcome}
                       onChange={(e) => setCallOutcome(e.target.value as any)}
-                      className="h-9 bg-slate-50 border border-slate-200 rounded-xl px-2.5 font-medium text-[#0B2240]"
+                      className="h-9 bg-slate-50 border border-slate-200 rounded-xl px-2.5 font-medium text-[#0F172A]"
                     >
                       <option value="answered">A répondu</option>
                       <option value="voicemail">Message vocal laissé</option>
@@ -1280,12 +1285,12 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                       value={callNotes}
                       onChange={(e) => setCallNotes(e.target.value)}
                       placeholder="Le responsable dit que la machine sera libre mardi…"
-                      className="flex-1 h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 text-[#0B2240]"
+                      className="flex-1 h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 text-[#0F172A]"
                     />
                     <button
                       type="button"
                       onClick={handleAddCallLog}
-                      className="h-9 px-4 rounded-xl bg-[#FF6B00] hover:bg-[#E05E00] text-white font-semibold cursor-pointer shrink-0"
+                      className="h-9 px-4 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white font-semibold cursor-pointer shrink-0"
                     >
                       Ajouter l’appel
                     </button>
@@ -1299,7 +1304,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                           className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
                         >
                           <div>
-                            <span className="font-semibold text-[#0B2240] capitalize">
+                            <span className="font-semibold text-[#0F172A] capitalize">
                               {c.outcome.replace(/_/g, ' ')}:
                             </span>{' '}
                             <span className="text-slate-700">{c.notes}</span>
@@ -1338,7 +1343,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                       required
                       value={replySubject}
                       onChange={(e) => setReplySubject(e.target.value)}
-                      className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0B2240]"
+                      className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0F172A]"
                     />
                   </div>
                   <div>
@@ -1350,13 +1355,13 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                       required
                       value={replyBody}
                       onChange={(e) => setReplyBody(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-sm text-[#0B2240] leading-relaxed"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-sm text-[#0F172A] leading-relaxed"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={isSendingReply}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#FF6B00] text-sm font-medium text-white hover:bg-[#E05E00] disabled:opacity-50"
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#EA580C] text-sm font-medium text-white hover:bg-[#C2410C] disabled:opacity-50"
                   >
                     <Send className="w-4 h-4" />
                     <span>
@@ -1376,7 +1381,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                         className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1"
                       >
                         <div className="flex items-center justify-between text-[11px] text-slate-500">
-                          <strong className="text-[#0B2240]">{sanitizeDisplaySubject(rep.subject, selectedModalLead.company_name)}</strong>
+                          <strong className="text-[#0F172A]">{sanitizeDisplaySubject(rep.subject, selectedModalLead.company_name)}</strong>
                           <span>{new Date(rep.sent_at || rep.created_at || Date.now()).toLocaleString()}</span>
                         </div>
                         <p className="text-slate-700 whitespace-pre-wrap">{cleanQuotedEmailBody(rep.body)}</p>
@@ -1396,11 +1401,11 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
           <div className="max-h-[90vh] w-full max-w-xl space-y-5 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-7">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
               <div>
-                <h3 className="font-heading text-lg font-medium text-[#0B2240]">
+                <h3 className="font-heading text-lg font-medium text-[#0F172A]">
                   Coller la réponse d’un vendeur
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Jimy lit le message, trouve les machines et les prix, crée un dossier et envoie une alerte.
+                  Jimmy lit le message, trouve les machines et les prix, crée un dossier et envoie une alerte.
                 </p>
               </div>
               <button
@@ -1427,7 +1432,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                     }
                   }}
                   defaultValue=""
-                  className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                  className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                 >
                   <option value="">— Choisir une société ou écrire les informations —</option>
                   {companies.map((c) => (
@@ -1451,7 +1456,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                     value={inboundEmail}
                     onChange={(e) => setInboundEmail(e.target.value)}
                     placeholder="seller@contractor.ch"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                   />
                 </div>
                 <div>
@@ -1463,7 +1468,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                     value={inboundCanton}
                     onChange={(e) => setInboundCanton(e.target.value)}
                     placeholder="BE, ZH, VD, TI"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0B2240] uppercase focus:outline-none focus:border-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0F172A] uppercase focus:outline-none focus:border-[#0F172A]"
                   />
                 </div>
               </div>
@@ -1478,7 +1483,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                     value={inboundCompany}
                     onChange={(e) => setInboundCompany(e.target.value)}
                     placeholder="Nom de la société"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                   />
                 </div>
                 <div>
@@ -1490,7 +1495,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                     value={inboundSubject}
                     onChange={(e) => setInboundSubject(e.target.value)}
                     placeholder="Re: Baumaschinen"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                   />
                 </div>
               </div>
@@ -1505,14 +1510,14 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                   value={inboundBody}
                   onChange={(e) => setInboundBody(e.target.value)}
                   placeholder="Collez la réponse du vendeur : machine, prix, téléphone…"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3.5 font-mono text-xs text-[#0B2240] leading-relaxed focus:outline-none focus:border-[#0B2240]"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3.5 font-mono text-xs text-[#0F172A] leading-relaxed focus:outline-none focus:border-[#0F172A]"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={isAnalyzing}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#FF6B00] text-sm font-medium text-white transition-colors hover:bg-[#E05E00] disabled:opacity-50"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#EA580C] text-sm font-medium text-white transition-colors hover:bg-[#C2410C] disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
                 <span>
@@ -1532,7 +1537,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                     {triageResult.analysis?.equipment_fit_score ?? 90}%
                   </span>
                 </div>
-                <p className="text-sm text-[#0B2240] leading-relaxed">
+                <p className="text-sm text-[#0F172A] leading-relaxed">
                   <strong>Résumé :</strong> {triageResult.analysis?.french_summary}
                 </p>
               </div>
@@ -1551,7 +1556,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                   <Trash2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-heading text-lg font-medium text-[#0B2240]">
+                  <h3 className="font-heading text-lg font-medium text-[#0F172A]">
                     Supprimer ce dossier ?
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -1570,17 +1575,17 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
             </div>
 
             <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
-              <div className="text-sm font-medium text-[#0B2240]">
+              <div className="text-sm font-medium text-[#0F172A]">
                 {leadToDelete.machinery_detected[0]?.make_model || 'Machine de chantier'}{' '}
                 {leadToDelete.machinery_detected[0]?.asking_price && (
-                  <span className="text-[#FF6B00] font-mono">
+                  <span className="text-[#EA580C] font-mono">
                     — {leadToDelete.machinery_detected[0]?.asking_price}
                   </span>
                 )}
               </div>
               <div className="text-slate-600">
                 Vendeur :{' '}
-                <span className="font-semibold text-[#0B2240]">
+                <span className="font-semibold text-[#0F172A]">
                   {leadToDelete.company_name ||
                     leadToDelete.contact_name ||
                     leadToDelete.sender_email}
@@ -1594,7 +1599,7 @@ export const LeadsScreen: React.FC<LeadsScreenProps> = ({
                 type="button"
                 onClick={() => setLeadToDelete(null)}
                 disabled={isDeleting}
-                className="h-11 flex-1 rounded-lg border border-slate-200 bg-white text-xs font-medium text-[#0B2240] transition-colors hover:bg-slate-50 sm:text-sm"
+                className="h-11 flex-1 rounded-lg border border-slate-200 bg-white text-xs font-medium text-[#0F172A] transition-colors hover:bg-slate-50 sm:text-sm"
               >
                 Annuler
               </button>

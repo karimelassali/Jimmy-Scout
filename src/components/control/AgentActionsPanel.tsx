@@ -1,11 +1,42 @@
 import React, { useEffect, useState } from 'react';
 import { AgentAction } from '@/packages/types/src/database.ts';
-import { Badge } from '@astryxdesign/core/Badge';
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Check, Clock3, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 
-export const AgentActionsPanel: React.FC = () => {
+const TYPE_FR: Record<string, string> = {
+  follow_up_1: 'Premier suivi par courriel',
+  follow_up_final: 'Dernier suivi par courriel',
+  qualification_reply: 'Demander les informations manquantes',
+  daily_briefing: 'Résumé du jour',
+  watchlist_match: 'Machine correspondante trouvée',
+};
+
+/** "21 déc. · 09h15" — never seconds, never system metadata. */
+export function formatActionDate(iso: string): string {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' });
+  const time = d
+    .toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })
+    .replace(':', 'h');
+  return `${day} · ${time}`;
+}
+
+/** Only the next scheduled step per company — duplicate follow-ups collapse. */
+export function dedupeActions(actions: AgentAction[]): AgentAction[] {
+  const sorted = [...actions].sort((a, b) =>
+    String(a.scheduled_for).localeCompare(String(b.scheduled_for))
+  );
+  const seen = new Set<string>();
+  return sorted.filter((action) => {
+    const key = action.company_id || action.lead_id || action.recipient_email || action.title;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export const AgentActionsPanel: React.FC<{
+  onCountChange?: (pending: number) => void;
+}> = ({ onCountChange }) => {
   const [actions, setActions] = useState<AgentAction[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -18,6 +49,16 @@ export const AgentActionsPanel: React.FC = () => {
     const timer = window.setInterval(() => void load(), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const visible = dedupeActions(
+    actions.filter((item) => item.status === 'pending_approval' || item.status === 'scheduled')
+  ).slice(0, 6);
+  const pendingCount = visible.filter((a) => a.status === 'pending_approval').length;
+
+  useEffect(() => {
+    onCountChange?.(pendingCount);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingCount]);
 
   const update = async (id: string, status: 'scheduled' | 'cancelled') => {
     setBusyId(id);
@@ -33,64 +74,64 @@ export const AgentActionsPanel: React.FC = () => {
     }
   };
 
-  const visible = actions
-    .filter((item) => item.status === 'pending_approval' || item.status === 'scheduled')
-    .slice(0, 6);
   if (visible.length === 0) return null;
 
   return (
-    <Card>
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="font-heading font-bold text-[#0B2240]">Actions de Jimy</h2>
-            <p className="text-xs text-slate-500">
-              Vous pouvez valider ou annuler chaque action.
-            </p>
-          </div>
-          <Badge label={String(visible.length)} variant="orange" />
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-          {visible.map((action) => (
-            <div
+    <section aria-label="Actions à valider" className="space-y-3">
+      <h2 className="text-[17px] font-semibold text-[#0F172A]">
+        À valider{' '}
+        <span className="text-[13px] font-medium tabular-nums text-[#94A3B8]">({pendingCount})</span>
+      </h2>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        {visible.map((action) => {
+          const name = action.title.includes('·')
+            ? action.title.split('·').slice(1).join('·').trim()
+            : action.title;
+          return (
+            <article
               key={action.id}
-              className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5"
+              className="rounded-xl border border-[#E2E8F0] bg-white p-4"
             >
-              <div className="flex items-start gap-2">
-                <Clock3 className="w-4 h-4 text-[#FF6B00] mt-0.5 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-bold text-[#0B2240]">{action.title}</div>
-                  <div className="text-xs text-slate-600 mt-1">{action.reason}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">Règle : {action.rule}</div>
-                  <div className="text-[11px] font-medium text-[#0B2240] mt-1">
-                    Prévu : {new Date(action.scheduled_for).toLocaleString('fr-CH')}
-                  </div>
-                </div>
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="min-w-0 text-[15px] font-semibold leading-snug text-[#0F172A]">
+                  {name}
+                </h3>
+                <time className="shrink-0 text-[13px] font-medium tabular-nums text-[#475569]">
+                  {formatActionDate(action.scheduled_for)}
+                </time>
               </div>
-              <div className="flex gap-2 mt-3">
-                {action.status === 'pending_approval' && (
-                  <Button
-                    label="Valider"
-                    variant="primary"
-                    size="sm"
-                    isDisabled={busyId === action.id}
-                    icon={<Check className="w-3.5 h-3.5" />}
+              <p className="mt-1 text-[13px] font-medium leading-5 text-[#475569]">
+                {TYPE_FR[action.type] || action.title}
+                {action.reason ? ` — ${action.reason}` : ''}
+              </p>
+              <div className="mt-3 flex gap-2">
+                {action.status === 'pending_approval' ? (
+                  <button
+                    type="button"
+                    disabled={busyId === action.id}
                     onClick={() => void update(action.id, 'scheduled')}
-                  />
+                    className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-[#EA580C] text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    <Check className="h-4 w-4" strokeWidth={1.75} /> Valider
+                  </button>
+                ) : (
+                  <span className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-[#F0FDF4] text-sm font-semibold text-[#15803D]">
+                    <Check className="h-4 w-4" strokeWidth={1.75} /> Programmée
+                  </span>
                 )}
-                <Button
-                  label="Annuler"
-                  variant="secondary"
-                  size="sm"
-                  isDisabled={busyId === action.id}
-                  icon={<X className="w-3.5 h-3.5" />}
+                <button
+                  type="button"
+                  disabled={busyId === action.id}
                   onClick={() => void update(action.id, 'cancelled')}
-                />
+                  className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] disabled:opacity-50"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} /> Annuler
+                </button>
               </div>
-            </div>
-          ))}
-        </div>
+            </article>
+          );
+        })}
       </div>
-    </Card>
+    </section>
   );
 };

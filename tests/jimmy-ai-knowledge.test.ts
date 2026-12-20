@@ -8,12 +8,12 @@ import {
 test('Jimmy AI knowledge covers the new 4-tab UI and features', () => {
   for (const term of [
     'Accueil', 'Entreprises', 'Affaires', 'Plus',
-    'Appeler', 'Itinéraire', 'Meilleurs scores', 'Enrichir',
+    'Appeler', 'Itinéraire', 'triée par pertinence', 'Enrichir', 'Fiche entreprise', 'Pertinence', 'Dossiers (n)', 'Radar (n)', 'Calculatrice', "Tester l'alerte", 'Exporter CSV', 'Bonjour Mimo', 'Rappels du jour',
     'Parc machines', 'Radar des occasions', 'Vu / Contacté / Ignorer',
-    'calculateur de profit', 'prix DEMANDÉS',
+    'Calculatrice de profit', 'prix DEMANDÉS',
     'portail vendeur', 'Proposez votre machine en 60 secondes',
     'Chasse Monty', 'Recherche interne', 'EN PAUSE',
-    'pin rouge', 'pin orange', 'décideur', 'horaires',
+    'décideur', 'horaires', 'JimiScout',
   ]) {
     assert.ok(JIMMY_UI_KNOWLEDGE.includes(term), `knowledge missing: ${term}`);
   }

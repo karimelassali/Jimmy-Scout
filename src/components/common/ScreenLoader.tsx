@@ -9,7 +9,7 @@ export const ScreenLoader: React.FC = () => {
       aria-label="Chargement de la page"
     >
       <div
-        className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-[#FF6B00]"
+        className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-[#EA580C]"
         aria-hidden="true"
       />
       <p className="text-sm">Chargement…</p>

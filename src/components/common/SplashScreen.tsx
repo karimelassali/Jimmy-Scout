@@ -24,7 +24,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         draggable={false}
       />
       <div
-        className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-[#FF6B00]"
+        className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-[#EA580C]"
         aria-hidden="true"
       />
       <p className="text-sm text-slate-500">{statusText}</p>

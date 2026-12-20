@@ -166,10 +166,12 @@ export function getCompanyLogoSources(company: Company): string[] {
 
 /** Initials shown when a company has no usable logo image. */
 export function getCompanyInitials(name: string): string {
-  const words = name
-    .replace(/\b(AG|SA|Sàrl|Sarl|GmbH|Snc|SAS|Holding|Group|Groupe)\b/gi, ' ')
-    .split(/[^A-Za-zÀ-ÿ0-9]+/)
-    .filter(Boolean);
+  const stop = new Set(['für', 'de', 'et', 'von', 'der', 'die', 'das', 'le', 'la', 'les', 'du', 'des', 'di', 'e']);
+  const legal = new Set(['sa', 'sàrl', 'sarl', 'gmbh', 'snc', 'sas', 'holding', 'group', 'groupe']);
+  let words = name.split(/[^A-Za-zÀ-ÿ0-9]+/).filter(Boolean);
+  // Drop trailing legal form only: "AG für Baumaschinen" -> AB, "Senn Bau AG" -> SB.
+  while (words.length > 1 && legal.has(words[words.length - 1].toLowerCase())) words.pop();
+  words = words.filter((w) => !stop.has(w.toLowerCase()));
   if (!words.length) return '?';
   return words
     .slice(0, 2)

@@ -95,13 +95,13 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
 }) => {
   const [isPollingImap, setIsPollingImap] = useState(false);
   const [isDispatching, setIsDispatching] = useState(false);
-  const [isTestingTelegram, setIsTestingTelegram] = useState(false);
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [isEnablingPush, setIsEnablingPush] = useState(false);
   const [pushPermission, setPushPermission] = useState<NotificationPermission | null>(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : null
   );
   const [pushHelpVisible, setPushHelpVisible] = useState(false);
+  const [pendingActions, setPendingActions] = useState(0);
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null);
 
   const showToast = (msg: string, isError = false) => {
@@ -130,11 +130,11 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
       await onRefreshAll();
       showToast(
         nextState
-          ? 'Jimy travaille maintenant. La recherche et les envois activés sont automatiques.'
-          : 'Jimy est maintenant en pause.'
+          ? 'Jimmy travaille maintenant. La recherche et les envois activés sont automatiques.'
+          : 'Jimmy est maintenant en pause.'
       );
     } catch (err: any) {
-      showToast(err?.message || 'Impossible de changer l’état de Jimy', true);
+      showToast(err?.message || 'Impossible de changer l’état de Jimmy', true);
     }
   };
 
@@ -193,8 +193,8 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
         showToast(
           data.message ||
             (data.messagesProcessed > 0
-              ? `Jimy a trouvé ${data.messagesProcessed} nouvelle${data.messagesProcessed > 1 ? 's' : ''} réponse${data.messagesProcessed > 1 ? 's' : ''}.`
-              : 'Jimy a vérifié votre boîte mail : toutes les réponses sont à jour.')
+              ? `Jimmy a trouvé ${data.messagesProcessed} nouvelle${data.messagesProcessed > 1 ? 's' : ''} réponse${data.messagesProcessed > 1 ? 's' : ''}.`
+              : 'Jimmy a vérifié votre boîte mail : toutes les réponses sont à jour.')
         );
       }
     } catch (err: any) {
@@ -227,7 +227,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
     });
     const saveData = await saveRes.json();
     if (!saveRes.ok) throw new Error(saveData.error || 'Unable to save notification settings');
-    showToast('Notifications activées : Jimy vous alertera même lorsque l’application est fermée.');
+    showToast('Notifications activées : Jimmy vous alertera même lorsque l’application est fermée.');
   };
 
   const handleEnablePush = async () => {
@@ -292,7 +292,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
       const data = await res.json();
       await onRefreshAll();
       if (res.ok && data.status === 'dispatched') {
-        showToast(`Jimy a envoyé un courriel à ${data.company} (${data.email})`);
+        showToast(`Jimmy a envoyé un courriel à ${data.company} (${data.email})`);
       } else {
         showToast(data.message || data.error || 'Impossible d’envoyer le courriel', true);
       }
@@ -303,79 +303,6 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
     }
   };
 
-  const handleTestTelegram = async () => {
-    setIsTestingTelegram(true);
-    try {
-      const res = await fetchWithTimeout('/api/test-telegram', { method: 'POST' }, 10_000);
-      const data = await res.json();
-      if (res.ok && data.success !== false) {
-        showToast(
-          data.message ||
-            `Alerte de test envoyée sur Telegram (@${data.botUsername || 'Jimy_scout_bot'}).`
-        );
-      } else {
-        showToast(
-          data.message ||
-            `Erreur d’alerte : ${data.error || 'impossible d’envoyer l’alerte Telegram'}`,
-          true
-        );
-      }
-    } catch (err: any) {
-      const message = err?.name === 'AbortError'
-        ? 'L’alerte prend trop de temps. Vérifiez Telegram puis réessayez.'
-        : `Erreur d’alerte : ${err?.message || 'échec de connexion'}`;
-      showToast(message, true);
-    } finally {
-      setIsTestingTelegram(false);
-    }
-  };
-
-  const handleExportCSV = () => {
-    if (leads.length === 0) {
-      showToast('Aucun dossier à exporter pour le moment.', true);
-      return;
-    }
-    const headers = [
-      'ID',
-      'Société',
-      'Canton',
-      'Machine',
-      'Prix_demandé',
-      'Prix_CHF',
-      'Téléphone',
-      'État',
-      'Action_suivante',
-    ];
-    const rows = leads.map((l) => {
-      const firstPrice = l.machinery_detected[0]?.asking_price || '';
-      const parsed = parsePriceString(firstPrice);
-      const chfVal =
-        l.machinery_detected[0]?.asking_price_chf ??
-        convertToChf(parsed.amount, parsed.currency) ??
-        '';
-      return [
-        safeCsvField(l.id),
-        safeCsvField(l.company_name || ''),
-        safeCsvField(l.canton || ''),
-        safeCsvField(l.machinery_detected.map((m) => m.make_model).join('; ')),
-        safeCsvField(firstPrice),
-        safeCsvField(chfVal),
-        safeCsvField(l.contact_phone || ''),
-        safeCsvField(l.lead_status),
-        safeCsvField(l.next_action || ''),
-      ].join(',');
-    });
-    const csvContent =
-      'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', 'JimiScout-Swiss-Deals.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    showToast('Le fichier des dossiers a été téléchargé.');
-  };
 
   // Real metrics from database state
   const activeContractorsCount = companies.filter(
@@ -437,19 +364,20 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
       schedulerStatus?.is_swiss_business_hours
   );
   const dispatchTitle = !settings.is_active || !settings.outreach_active
-    ? 'Activez Jimy et l’envoi automatique pour envoyer un courriel.'
+    ? 'Activez Jimmy et l’envoi automatique pour envoyer un courriel.'
     : !schedulerStatus?.is_swiss_business_hours
       ? 'Les envois sont disponibles du lundi au vendredi, de 08:30 à 17:00 (Zurich).'
       : 'Envoyer le prochain courriel de la file maintenant.';
   const topLead = leads[0];
   const companyById = new Map(companies.map((c) => [c.id, c]));
 
-  const adminName = settings.sender_name?.trim() || 'Jamal';
-  const formattedDate = new Date().toLocaleDateString('fr-FR', {
+  const adminName = settings.sender_name?.trim() || 'Mimo';
+  const rawDate = new Date().toLocaleDateString('fr-FR', {
     weekday: 'long',
     month: 'short',
     day: 'numeric',
   });
+  const formattedDate = rawDate.charAt(0).toUpperCase() + rawDate.slice(1);
 
   const getSchedulerBadge = (): {
     label: string;
@@ -477,14 +405,14 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
   };
 
   const schedulerBadge = getSchedulerBadge();
-  // Source unique de vérité : l'interrupteur principal. « Jimy travaille »
+  // Source unique de vérité : l'interrupteur principal. « Jimmy travaille »
   // ne s'affiche que pendant une exécution réelle, sinon « En attente ».
   const isRunInProgress =
     schedulerStatus?.state === 'running' || discoveryStatus?.state === 'running';
   const missionHeading = !settings.is_active
-    ? 'Jimy est en pause'
+    ? 'Jimmy est en pause'
     : isRunInProgress
-      ? 'Jimy travaille'
+      ? 'Jimmy travaille'
       : 'En attente';
   const mascotState = getJimmyMascotState({
     isActive: settings.is_active,
@@ -513,70 +441,67 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
       )}
 
       {/* Page context */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <StatusDot variant={settings.is_active ? 'success' : 'warning'} isPulsing={settings.is_active} label="Statut" />
-            <span>{formattedDate} · Espace d’achat suisse</span>
-          </div>
-          <h1 className="font-heading font-semibold text-2xl sm:text-3xl text-[#0B2240] tracking-tight mt-1">
-            Poste de commande
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">{adminName} · vos recherches, envois et occasions au même endroit</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-          <Button
-            label="Tester l’alerte"
-            variant="secondary"
-            size="sm"
-            onClick={handleTestTelegram}
-            isLoading={isTestingTelegram}
-            icon={<Bell className="w-3.5 h-3.5 text-[#FF6B00]" />}
-          />
-
-          <Button
-            label="Exporter CSV"
-            variant="secondary"
-            size="sm"
-            onClick={handleExportCSV}
-            icon={<Download className="w-3.5 h-3.5 text-slate-500" />}
-          />
-        </div>
+      <div className="pt-1">
+        <h1 className="text-[22px] font-bold leading-tight text-[#0F172A]">
+          Bonjour {adminName}
+        </h1>
+        <p className="mt-1 text-[13px] font-medium text-[#475569]">
+          {formattedDate}
+          {pendingActions > 0
+            ? ` · ${pendingActions} action${pendingActions > 1 ? 's' : ''} à valider`
+            : dueCallbacks(companies).length > 0
+              ? ` · ${dueCallbacks(companies).length} rappel${dueCallbacks(companies).length > 1 ? 's' : ''} du jour`
+              : ' · rien à valider pour le moment'}
+        </p>
       </div>
 
-      <AgentActionsPanel />
       {dueCallbacks(companies).length > 0 && (
-        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-          <h2 className="font-heading font-bold text-[#0B2240]">⏰ Rappels d’appel ({dueCallbacks(companies).length})</h2>
-          {dueCallbacks(companies).slice(0, 5).map(({ company, log }) => (
-            <p key={log.id} className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-700">
-              <b>{company.name}</b><span>{log.callback_at ? new Date(log.callback_at).toLocaleString('fr-CH') : ''}</span>
-              {log.note && <span className="text-slate-500">— {log.note}</span>}
-              {telHref(company.phone) && <a href={telHref(company.phone)!} className="rounded-full bg-[#178A5B] px-3 py-1 font-bold text-white">📞 Appeler</a>}
-            </p>
-          ))}
+        <section aria-label="Rappels du jour" className="space-y-3">
+          <h2 className="text-[17px] font-semibold text-[#0F172A]">
+            Rappels du jour{' '}
+            <span className="text-[13px] font-medium tabular-nums text-[#94A3B8]">({dueCallbacks(companies).length})</span>
+          </h2>
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {dueCallbacks(companies).slice(0, 5).map(({ company, log }) => (
+              <article key={log.id} className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="min-w-0 text-[15px] font-semibold leading-snug text-[#0F172A]">{company.name}</h3>
+                  <time className="shrink-0 text-[13px] font-medium tabular-nums text-[#475569]">
+                    {log.callback_at ? new Date(log.callback_at).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' }) + ' · ' + new Date(log.callback_at).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h') : ''}
+                  </time>
+                </div>
+                {log.note && <p className="mt-1 text-[13px] font-medium text-[#475569]">{log.note}</p>}
+                {telHref(company.phone) && (
+                  <a href={telHref(company.phone)!} className="mt-3 flex h-11 items-center justify-center gap-2 rounded-[10px] bg-[#15803D] text-sm font-semibold text-white">
+                    <PhoneCall className="h-4 w-4" strokeWidth={1.75} /> Appeler {company.phone}
+                  </a>
+                )}
+              </article>
+            ))}
+          </div>
         </section>
       )}
 
-      {/* Jimy briefing */}
+      <AgentActionsPanel onCountChange={setPendingActions} />
+
+      {/* Jimmy briefing */}
       <section
         className={`bg-white rounded-2xl border shadow-sm overflow-hidden transition-colors ${
-          settings.is_active ? 'border-emerald-300/90' : 'border-orange-200/90'
+          'border-[#E2E8F0]'
         }`}
       >
         <div
           className={`h-1 w-full ${
             settings.is_active
               ? 'bg-emerald-500'
-              : 'bg-[#FF6B00]'
+              : 'bg-[#EA580C]'
           }`}
         />
 
         <div className="p-5 sm:p-8 lg:p-10 grid grid-cols-1 md:grid-cols-[minmax(216px,0.8fr)_minmax(0,1.2fr)] items-center gap-6 sm:gap-8">
           <div className="flex items-center justify-center min-w-0">
             <div className="w-40 h-40 sm:w-48 sm:h-48 lg:w-56 lg:h-56 shrink-0 flex items-center justify-center overflow-visible">
-              <img src={JIMMY_MASCOT_SRC[mascotState]} alt={JIMMY_MASCOT_ALT[mascotState]} aria-label="Mascotte Jimy" className="w-full h-full object-contain select-none" />
+              <img src={JIMMY_MASCOT_SRC[mascotState]} alt={JIMMY_MASCOT_ALT[mascotState]} aria-label="Mascotte Jimmy" className="w-full h-full object-contain select-none" />
             </div>
           </div>
 
@@ -587,11 +512,11 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                   <StatusDot
                     variant={settings.is_active ? 'success' : 'warning'}
                     isPulsing={settings.is_active}
-                    label="Mission Jimy"
+                    label="Mission Jimmy"
                   />
-                  <span className="text-xs font-medium text-slate-500">Mission Jimy</span>
+                  <span className="text-xs font-medium text-slate-500">Mission Jimmy</span>
                 </div>
-                <h2 className="font-heading font-semibold text-xl sm:text-2xl text-[#0B2240] mt-1">
+                <h2 className="font-heading font-semibold text-xl sm:text-2xl text-[#0F172A] mt-1">
                   {missionHeading}
                 </h2>
               </div>
@@ -609,12 +534,12 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
             </p>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
-              <span className="font-mono font-medium text-[#0B2240] tabular-nums">{todaySentCount}/{settings.daily_limit} envois aujourd’hui</span>
+              <span className="font-mono font-medium text-[#0F172A] tabular-nums">{todaySentCount}/{settings.daily_limit} envois aujourd’hui</span>
               <span className="hidden sm:block h-3 w-px bg-slate-200" />
               <span>{todaySentCount} échanges suivis</span>
               {schedulerStatus?.next_send_at && settings.is_active && (
                 <span className="inline-flex items-center gap-1 text-slate-600">
-                  <Clock className="w-3.5 h-3.5 text-[#FF6B00]" />
+                  <Clock className="w-3.5 h-3.5 text-[#EA580C]" />
                   Prochain passage {new Date(schedulerStatus.next_send_at).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })}
                 </span>
               )}
@@ -651,7 +576,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                 size="sm"
                 onClick={handleEnablePush}
                 isLoading={isEnablingPush}
-                icon={<Bell className="w-3.5 h-3.5 text-[#FF6B00]" />}
+                icon={<Bell className="w-3.5 h-3.5 text-[#EA580C]" />}
               />
               <div data-tour="manual-dispatch-btn" title={dispatchTitle}>
                 <Button
@@ -661,12 +586,12 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                   onClick={handleDispatchStep}
                   isLoading={isDispatching}
                   isDisabled={!canDispatchNow}
-                  icon={<Send className="w-3.5 h-3.5 text-[#FF6B00]" />}
+                  icon={<Send className="w-3.5 h-3.5 text-[#EA580C]" />}
                 />
               </div>
               <div data-tour="auto-scout-switch">
                 <Button
-                  label={settings.is_active ? 'Mettre Jimy en pause' : 'Mettre Jimy au travail'}
+                  label={settings.is_active ? 'Mettre Jimmy en pause' : 'Mettre Jimmy au travail'}
                   variant={settings.is_active ? 'secondary' : 'primary'}
                   size="sm"
                   onClick={toggleActiveScouting}
@@ -683,7 +608,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
 
             {pushHelpVisible && pushPermission === 'denied' && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 max-w-xl">
-                <p className="text-sm font-medium text-[#0B2240]">Les notifications sont bloquées pour ce site.</p>
+                <p className="text-sm font-medium text-[#0F172A]">Les notifications sont bloquées pour ce site.</p>
                 <p className="text-xs text-slate-600 leading-relaxed mt-1">
                   Pour les réactiver : ouvrez les réglages du navigateur (icône cadenas à gauche de l’adresse),
                   autorisez les notifications pour ce site, puis revenez ici et touchez « Vérifier à nouveau ».
@@ -695,7 +620,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                     size="sm"
                     onClick={handleRecheckPush}
                     isLoading={isEnablingPush}
-                    icon={<Bell className="w-3.5 h-3.5 text-[#FF6B00]" />}
+                    icon={<Bell className="w-3.5 h-3.5 text-[#EA580C]" />}
                   />
                 </div>
               </div>
@@ -706,12 +631,12 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
         <div className="border-t border-slate-100 bg-slate-50/70 p-4 sm:px-5 grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-lg bg-slate-100 text-[#0B2240] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-lg bg-slate-100 text-[#0F172A] flex items-center justify-center shrink-0">
                 <Globe2 className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-heading font-medium text-sm text-[#0B2240]">Recherche de sociétés</h3>
+                  <h3 className="font-heading font-medium text-sm text-[#0F172A]">Recherche de sociétés</h3>
                   <span className={`text-[10px] font-medium px-2 py-0.5 rounded-md ${
                     settings.is_active && (settings.internal_discovery_active ?? settings.discovery_active) ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500'
                   }`}>
@@ -728,11 +653,11 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                 )}
                 {(!settings.is_active || !settings.discovery_active) && discoveryStatus?.provider_configured && (
                   <p className="text-[11px] text-blue-700 mt-1.5">
-                    Jimy est en pause, mais vous pouvez lancer une recherche unique avec « Chercher maintenant ».
+                    Jimmy est en pause, mais vous pouvez lancer une recherche unique avec « Chercher maintenant ».
                   </p>
                 )}
                 <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[11px]">
-                  <span className="font-semibold text-[#0B2240]">{(discoveryStatus?.scanned_today ?? (discoveryStatus?.found_today || 0) + (discoveryStatus?.duplicates_today || 0))} examinées aujourd’hui</span>
+                  <span className="font-semibold text-[#0F172A]">{(discoveryStatus?.scanned_today ?? (discoveryStatus?.found_today || 0) + (discoveryStatus?.duplicates_today || 0))} examinées aujourd’hui</span>
                   <span className="text-slate-500">{discoveryStatus?.found_today || 0} trouvées</span>
                   <span className="text-emerald-700">{discoveryStatus?.ready_today || 0} prêtes</span>
                   <span className="text-slate-500">{discoveryStatus?.rejected_today || 0} écartées</span>
@@ -760,10 +685,10 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
               />
               </div>
               <div className="flex flex-col gap-2 text-xs font-medium text-slate-600">
-                <span className="flex items-center justify-between gap-3">🔎 Chasse Monty
+                <span className="flex items-center justify-between gap-3">Chasse Monty
                   <Switch label="Chasse Monty (agent)" isLabelHidden value={settings.agent_discovery_active ?? settings.discovery_active}
                     onChange={() => void toggleEngine('agent_discovery_active')} /></span>
-                <span className="flex items-center justify-between gap-3">🏢 Recherche interne
+                <span className="flex items-center justify-between gap-3">Recherche interne
                   <Switch label="Recherche interne Foursquare/OSM" isLabelHidden value={settings.internal_discovery_active ?? settings.discovery_active}
                     onChange={() => void toggleEngine('internal_discovery_active')} /></span>
               </div>
@@ -772,19 +697,21 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
 
           <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-lg bg-slate-100 text-[#0B2240] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-lg bg-slate-100 text-[#0F172A] flex items-center justify-center shrink-0">
                 <Database className="w-5 h-5" />
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-heading font-medium text-sm text-[#0B2240]">Envoi automatique</h3>
+                  <h3 className="font-heading font-medium text-sm text-[#0F172A]">Envoi automatique</h3>
                   <Badge
                     label={settings.is_active && settings.outreach_active ? statusFr(schedulerStatus?.state) : 'en pause'}
                     variant={settings.is_active && settings.outreach_active ? 'green' : 'gray'}
                   />
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  Envoie des courriels aux sociétés vérifiées pendant les heures suisses.
+                  {settings.outreach_active
+                    ? 'Envoie des courriels aux sociétés vérifiées pendant les heures suisses.'
+                    : 'En pause — aucun courriel ne part tant que vous ne réactivez pas cet interrupteur.'}
                 </p>
                 {!settings.is_active && (
                   <p className="text-[11px] text-slate-500 mt-1.5">
@@ -792,7 +719,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                   </p>
                 )}
                 <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[11px]">
-                  <span className="font-semibold text-[#0B2240]">{todaySentCount}/{settings.daily_limit} envoyés aujourd’hui</span>
+                  <span className="font-semibold text-[#0F172A]">{todaySentCount}/{settings.daily_limit} envoyés aujourd’hui</span>
                   <span className="text-emerald-700">{activeContractorsCount} prêtes</span>
                 </div>
               </div>
@@ -814,16 +741,16 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
       >
         <div
           onClick={() => onNavigateToTargets()}
-          className="bg-white rounded-xl p-5 border border-slate-200/90 hover:border-[#0B2240]/30 shadow-2xs hover:shadow-sm transition-[border-color,box-shadow] cursor-pointer flex flex-col justify-between group"
+          className="bg-white rounded-xl p-5 border border-slate-200/90 hover:border-[#0F172A]/30 shadow-2xs hover:shadow-sm transition-[border-color,box-shadow] cursor-pointer flex flex-col justify-between group"
         >
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">Sociétés cibles</span>
-              <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#0B2240] border border-slate-200 flex items-center justify-center">
+              <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#0F172A] border border-slate-200 flex items-center justify-center">
                 <Building2 className="w-4 h-4" />
               </div>
             </div>
-            <div className="mt-2 font-heading font-bold text-2xl sm:text-3xl text-[#0B2240] tabular-nums">
+            <div className="mt-2 font-heading font-bold text-2xl sm:text-3xl text-[#0F172A] tabular-nums">
               {companies.length}
             </div>
             <span className="text-xs text-slate-500 mt-1 block">
@@ -838,16 +765,16 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
 
         <div
           onClick={() => onNavigateToEmails && onNavigateToEmails()}
-          className="bg-white rounded-xl p-5 border border-slate-200/90 hover:border-[#0B2240]/30 shadow-2xs hover:shadow-sm transition-[border-color,box-shadow] cursor-pointer flex flex-col justify-between group"
+          className="bg-white rounded-xl p-5 border border-slate-200/90 hover:border-[#0F172A]/30 shadow-2xs hover:shadow-sm transition-[border-color,box-shadow] cursor-pointer flex flex-col justify-between group"
         >
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">Courriels envoyés par Jimy</span>
-              <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#0B2240] border border-slate-200 flex items-center justify-center">
+              <span className="text-xs font-medium text-slate-500">Courriels envoyés par Jimmy</span>
+              <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#0F172A] border border-slate-200 flex items-center justify-center">
                 <MailCheck className="w-4 h-4" />
               </div>
             </div>
-            <div className="mt-2 font-heading font-bold text-2xl sm:text-3xl text-[#0B2240] tabular-nums">
+            <div className="mt-2 font-heading font-bold text-2xl sm:text-3xl text-[#0F172A] tabular-nums">
               {deliveredLogsCount}
             </div>
             <span className="text-xs text-slate-500 mt-1 block">
@@ -862,23 +789,23 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
 
         <div
           onClick={() => onNavigateToLeads()}
-          className="bg-[#FFF8F3] rounded-xl p-5 border border-orange-200 hover:border-[#FF6B00] shadow-2xs hover:shadow-sm transition-[border-color,box-shadow] cursor-pointer flex flex-col justify-between group"
+          className="bg-[#FFF7ED] rounded-xl p-5 border border-orange-200 hover:border-[#EA580C] shadow-2xs hover:shadow-sm transition-[border-color,box-shadow] cursor-pointer flex flex-col justify-between group"
         >
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#C94F00]">Machines proposées</span>
-              <div className="w-9 h-9 rounded-lg bg-orange-100/80 text-[#FF6B00] border border-orange-200/80 flex items-center justify-center">
+              <span className="text-xs font-medium text-[#9A3412]">Machines proposées</span>
+              <div className="w-9 h-9 rounded-lg bg-orange-100/80 text-[#EA580C] border border-orange-200/80 flex items-center justify-center">
                 <Flame className="w-4 h-4" />
               </div>
             </div>
-            <div className="mt-2 font-heading font-bold text-2xl sm:text-3xl text-[#FF6B00] tabular-nums">
+            <div className="mt-2 font-heading font-bold text-2xl sm:text-3xl text-[#EA580C] tabular-nums">
               {leads.length}
             </div>
             <span className="text-xs text-slate-600 mt-1 block">
               {leads.length} réponses reçues — {leads.length - newLeadsCount} dossier{leads.length - newLeadsCount === 1 ? '' : 's'} actif{leads.length - newLeadsCount === 1 ? '' : 's'}, {newLeadsCount} à vérifier
             </span>
           </div>
-          <div className="mt-4 pt-3 border-t border-orange-100 flex items-center justify-between text-[#FF6B00] font-semibold text-xs group-hover:text-[#E05E00]">
+          <div className="mt-4 pt-3 border-t border-orange-100 flex items-center justify-between text-[#EA580C] font-semibold text-xs group-hover:text-[#C2410C]">
             <span>Voir les dossiers machines</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
           </div>
@@ -888,11 +815,11 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">Valeur totale des offres</span>
-              <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#0B2240] border border-slate-200 flex items-center justify-center">
+              <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#0F172A] border border-slate-200 flex items-center justify-center">
                 <Coins className="w-4 h-4" />
               </div>
             </div>
-            <div className="mt-2 font-heading font-bold text-2xl sm:text-3xl text-[#0B2240] tabular-nums">
+            <div className="mt-2 font-heading font-bold text-2xl sm:text-3xl text-[#0F172A] tabular-nums">
               {formattedPipelineChf}
             </div>
             <span className="text-xs text-emerald-600 font-medium mt-1 block">
@@ -912,8 +839,8 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
             <div className="bg-white rounded-xl p-6 border border-orange-200/90 shadow-2xs space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-md bg-orange-100/80 text-[#C94F00] font-medium text-xs border border-orange-200 flex items-center gap-1.5">
-                    <Flame className="w-3 h-3 fill-[#FF6B00]" />
+                  <span className="px-2.5 py-1 rounded-md bg-orange-100/80 text-[#9A3412] font-medium text-xs border border-orange-200 flex items-center gap-1.5">
+                    <Flame className="w-3 h-3 fill-[#EA580C]" />
                     <span>Dernière offre du vendeur</span>
                   </span>
                   <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-mono font-medium text-xs">
@@ -923,16 +850,16 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateToLeads(topLead.id)}
-                  className="text-xs font-semibold text-[#FF6B00] hover:text-[#E05E00] flex items-center gap-1 transition-colors cursor-pointer"
+                  className="text-xs font-semibold text-[#EA580C] hover:text-[#C2410C] flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <span>Ouvrir le dossier</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="p-4 rounded-lg bg-[#FFF8F3] border border-orange-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="p-4 rounded-lg bg-[#FFF7ED] border border-orange-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h3 className="font-heading font-bold text-base sm:text-lg text-[#0B2240]">
+                  <h3 className="font-heading font-bold text-base sm:text-lg text-[#0F172A]">
                     {topLead.machinery_detected[0]?.make_model || 'Machine de chantier'}
                   </h3>
                   <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
@@ -959,14 +886,14 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2.5 shrink-0">
-                  <div className="px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200 text-[#C94F00] font-medium font-mono text-sm">
+                  <div className="px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200 text-[#9A3412] font-medium font-mono text-sm">
                     {topLead.machinery_detected[0]?.asking_price || 'Prix sur demande'}
                   </div>
 
                   {topLead.contact_phone && (
                     <a
                       href={`tel:${topLead.contact_phone.replace(/\s+/g, '')}`}
-                      className="h-9 px-4 rounded-lg bg-[#0B2240] hover:bg-[#061529] text-white font-medium text-xs flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer shadow-2xs"
+                      className="h-9 px-4 rounded-lg bg-[#0F172A] hover:bg-[#020617] text-white font-medium text-xs flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer shadow-2xs"
                     >
                       <PhoneCall className="w-3.5 h-3.5" />
                       <span>Appeler le vendeur</span>
@@ -988,8 +915,8 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
           >
             <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="font-heading font-bold text-base text-[#0B2240]">
-                  Activité d’envoi de Jimy
+                <h3 className="font-heading font-bold text-base text-[#0F172A]">
+                  Activité d’envoi de Jimmy
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Dernières demandes envoyées depuis {settings.sender_email}
@@ -1010,7 +937,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                   <button
                     type="button"
                     onClick={onNavigateToScanner}
-                    className="h-8 px-3 rounded-lg bg-orange-50 hover:bg-orange-100 border border-orange-200/80 text-[#FF6B00] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="h-8 px-3 rounded-lg bg-orange-50 hover:bg-orange-100 border border-orange-200/80 text-[#EA580C] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Camera className="w-3.5 h-3.5" />
                     <span>Scanner des cartes</span>
@@ -1019,7 +946,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateToTargets()}
-                  className="h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200/70 border border-slate-200 text-[#0B2240] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200/70 border border-slate-200 text-[#0F172A] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Ajouter une société</span>
@@ -1030,12 +957,12 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
             {logs.length === 0 ? (
               <div className="p-6">
                 <EmptyState
-                  title="Jimy n’a encore envoyé aucun courriel"
+                  title="Jimmy n’a encore envoyé aucun courriel"
                   description={
                     canDispatchNow
-                      ? 'Activez Jimy pour commencer les envois, ou cliquez sur « Envoyer 1 maintenant ».'
+                      ? 'Activez Jimmy pour commencer les envois, ou cliquez sur « Envoyer 1 maintenant ».'
                       : !settings.is_active
-                        ? 'Activez Jimy pour commencer les envois.'
+                        ? 'Activez Jimmy pour commencer les envois.'
                         : !settings.outreach_active
                           ? 'Activez l’envoi automatique pour commencer les envois.'
                           : schedulerStatus?.next_send_at
@@ -1066,7 +993,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
-                          <span className="font-semibold text-[#0B2240]">
+                          <span className="font-semibold text-[#0F172A]">
                             {log.company_name || comp?.name || 'Société'}
                           </span>
                           {(log.canton || comp?.canton) && (
@@ -1131,11 +1058,11 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
           <div className="bg-white rounded-xl p-6 border border-slate-200/90 shadow-2xs space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-orange-50 text-[#FF6B00] border border-orange-200/80 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-orange-50 text-[#EA580C] border border-orange-200/80 flex items-center justify-center shrink-0">
                   <MapPin className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-heading font-bold text-base text-[#0B2240] leading-tight">
+                  <h3 className="font-heading font-bold text-base text-[#0F172A] leading-tight">
                     Régions suisses ciblées
                   </h3>
                   <p className="text-[11px] text-slate-500">
@@ -1146,10 +1073,10 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateToTargets()}
-                className="h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0B2240] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                className="h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
               >
                 <span>Gérer</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#FF6B00]" />
+                <ArrowRight className="w-3.5 h-3.5 text-[#EA580C]" />
               </button>
             </div>
 
@@ -1174,7 +1101,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                     <div className="flex items-center justify-between gap-1">
                       <span className="flex items-center gap-1.5">
                         <CantonIcon code={canton} size={20} />
-                        <span className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 group-hover:border-orange-200 font-mono font-bold text-[11px] text-[#0B2240]">
+                        <span className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 group-hover:border-orange-200 font-mono font-bold text-[11px] text-[#0F172A]">
                           {canton}
                         </span>
                       </span>
@@ -1182,7 +1109,7 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                         {info?.language || 'DE'}
                       </span>
                     </div>
-                    <div className="font-semibold text-xs text-[#0B2240] mt-1.5 truncate">
+                    <div className="font-semibold text-xs text-[#0F172A] mt-1.5 truncate">
                       {info?.name || `Canton ${canton}`}
                     </div>
                     <div className="text-[11px] text-slate-500 truncate">
@@ -1196,13 +1123,13 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
                 <span className="text-[11px] text-slate-500 block">Sociétés prêtes</span>
-                <span className="font-mono font-bold text-sm text-[#0B2240] tabular-nums mt-0.5 block">
+                <span className="font-mono font-bold text-sm text-[#0F172A] tabular-nums mt-0.5 block">
                   {activeContractorsCount} sur {companies.length}
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-orange-50/50 border border-orange-200/70">
                 <span className="text-[11px] text-slate-600 block">Limite par jour</span>
-                <span className="font-mono font-bold text-sm text-[#FF6B00] tabular-nums mt-0.5 block">
+                <span className="font-mono font-bold text-sm text-[#EA580C] tabular-nums mt-0.5 block">
                   {settings.daily_limit} courriels / jour
                 </span>
               </div>
@@ -1215,14 +1142,14 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                 <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-200/70 flex items-center justify-center">
                   <SlidersHorizontal className="w-4 h-4" />
                 </div>
-                <h3 className="font-heading font-bold text-base text-[#0B2240]">
-                  Profil de Jimy
+                <h3 className="font-heading font-bold text-base text-[#0F172A]">
+                  Profil de Jimmy
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={onNavigateToPersona}
-                className="text-xs font-semibold text-[#FF6B00] hover:text-[#E05E00] flex items-center gap-1 transition-colors cursor-pointer"
+                className="text-xs font-semibold text-[#EA580C] hover:text-[#C2410C] flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>Modifier</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -1233,12 +1160,12 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center gap-3">
                 <img
                   src="/assets/jimy-export-avatar.jpg"
-                  alt="Photo du profil Jimy Export"
+                  alt="Photo du profil Jimi Export"
                   className="w-10 h-10 rounded-full object-cover border border-slate-300 shrink-0"
                 />
                 <div className="min-w-0">
                   <span className="font-semibold text-[#202124] block truncate">
-                    {settings.sender_name} - JIMY EXPORT
+                    {settings.sender_name} - JIMI EXPORT
                   </span>
                   <span className="text-[11px] text-[#5f6368] block truncate">
                     {settings.sender_email} · Lastwagen &amp; Baumaschine Händler
@@ -1248,31 +1175,31 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
 
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60">
                 <span className="text-slate-500 block">Machines recherchées</span>
-                <span className="font-medium text-[#0B2240] leading-relaxed block mt-0.5">
+                <span className="font-medium text-[#0F172A] leading-relaxed block mt-0.5">
                   {settings.equipment_focus}
                 </span>
               </div>
 
               <div className="pt-1 space-y-2">
-                <span className="font-semibold text-[#0B2240] block">
+                <span className="font-semibold text-[#0F172A] block">
                   Conditions d’achat
                 </span>
                 <div className="space-y-1.5 text-slate-700">
                   {settings.hooks.cash_settlement && (
                     <div className="flex items-center gap-2">
-                      <Check className="w-3.5 h-3.5 text-[#FF6B00] stroke-[2.5] shrink-0" />
+                      <Check className="w-3.5 h-3.5 text-[#EA580C] stroke-[2.5] shrink-0" />
                       <span>Paiement immédiat avant l’enlèvement</span>
                     </div>
                   )}
                   {settings.hooks.transport_covered && (
                     <div className="flex items-center gap-2">
-                      <Check className="w-3.5 h-3.5 text-[#FF6B00] stroke-[2.5] shrink-0" />
+                      <Check className="w-3.5 h-3.5 text-[#EA580C] stroke-[2.5] shrink-0" />
                       <span>Transport lourd organisé et payé</span>
                     </div>
                   )}
                   {settings.hooks.as_is && (
                     <div className="flex items-center gap-2">
-                      <Check className="w-3.5 h-3.5 text-[#FF6B00] stroke-[2.5] shrink-0" />
+                      <Check className="w-3.5 h-3.5 text-[#EA580C] stroke-[2.5] shrink-0" />
                       <span>Achat en l’état, sans garantie demandée</span>
                     </div>
                   )}

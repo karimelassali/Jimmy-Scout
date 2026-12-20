@@ -76,7 +76,7 @@ export const ZefixCheckerScreen: React.FC<ZefixCheckerScreenProps> = ({
         <div className="mb-2">
           <Badge label="Registre du commerce suisse" variant="orange" />
         </div>
-        <h1 className="font-heading font-bold text-2xl sm:text-3xl text-[#0B2240] tracking-tight">
+        <h1 className="font-heading font-bold text-2xl sm:text-3xl text-[#0F172A] tracking-tight">
           Vérifier une société
         </h1>
         <p className="text-sm text-slate-600 mt-1 max-w-2xl">
@@ -146,7 +146,7 @@ export const ZefixCheckerScreen: React.FC<ZefixCheckerScreenProps> = ({
           {/* Results */}
           {!error && entries.length > 0 && (
             <section className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-slate-300 shadow-md space-y-4">
-              <h2 className="font-heading font-bold text-lg text-[#0B2240]">
+              <h2 className="font-heading font-bold text-lg text-[#0F172A]">
                 {entries.length} société{entries.length > 1 ? 's' : ''} trouvée
                 {entries.length > 1 ? 's' : ''}
               </h2>
@@ -154,11 +154,11 @@ export const ZefixCheckerScreen: React.FC<ZefixCheckerScreenProps> = ({
                 {entries.map((entry) => (
                   <li key={entry.uid || entry.name} className="py-4 first:pt-0 last:pb-0">
                     <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 shrink-0 rounded-2xl bg-orange-100 text-[#FF6B00] border border-orange-200 flex items-center justify-center">
+                      <div className="w-10 h-10 shrink-0 rounded-2xl bg-orange-100 text-[#EA580C] border border-orange-200 flex items-center justify-center">
                         <Building2 className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#0B2240]">{entry.name}</p>
+                        <p className="font-semibold text-[#0F172A]">{entry.name}</p>
                         <p className="text-sm text-slate-600">
                           {[entry.legalForm, entry.city].filter(Boolean).join(' · ') ||
                             '—'}
@@ -180,7 +180,7 @@ export const ZefixCheckerScreen: React.FC<ZefixCheckerScreenProps> = ({
 
       {/* Independent-check note */}
       <div className="flex items-start gap-2 text-xs text-slate-500 max-w-2xl">
-        <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[#FF6B00]" />
+        <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[#EA580C]" />
         <p>
           Vérification indépendante dans le registre du commerce suisse (Zefix,
           Office fédéral de la justice). Elle ne modifie rien : elle ne lance
