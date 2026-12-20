@@ -161,7 +161,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                       ? 'Aucune offre reçue pour le moment.'
                       : filter === 'emails'
                         ? 'Aucun courriel envoyé pour le moment.'
-                        : 'Les actions de Jimy et les réponses des sociétés apparaîtront ici.'
+                        : 'Les actions de Jimmy et les réponses des sociétés apparaîtront ici.'
                 }
               />
             </div>
@@ -180,7 +180,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                 >
                   {isUnread && (
                     <span
-                      className="absolute top-4 right-3 w-2 h-2 rounded-full bg-[#1A73E8]"
+                      className="absolute top-4 right-3 w-2 h-2 rounded-[10px] bg-[#1A73E8]"
                       title="Nouvelle alerte"
                     />
                   )}
@@ -188,7 +188,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
                       item.type === 'offer'
-                        ? 'bg-orange-100 text-[#FF6B00]'
+                        ? 'bg-orange-100 text-[#EA580C]'
                         : item.type === 'email_sent'
                         ? 'bg-blue-50 text-[#1A73E8]'
                         : 'bg-slate-100 text-slate-600'
@@ -208,7 +208,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                       <span
                         className={
                           isUnread
-                            ? 'font-heading font-bold text-xs text-[#0B2240]'
+                            ? 'font-heading font-bold text-xs text-[#0F172A]'
                             : 'font-heading font-medium text-xs text-slate-500'
                         }
                       >
@@ -237,7 +237,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                         {formatRelativeTimeFr(item.timestamp) || 'Récemment'}
                       </span>
                       <span>·</span>
-                      <span className="text-[#FF6B00] group-hover:underline font-medium inline-flex items-center gap-0.5">
+                      <span className="text-[#EA580C] group-hover:underline font-medium inline-flex items-center gap-0.5">
                         <span>{item.type === 'offer' ? 'Voir l’offre' : 'Voir le courriel'}</span>
                         <ArrowRight className="w-2.5 h-2.5" />
                       </span>
@@ -280,7 +280,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
             label="Réinitialiser les alertes"
             variant="ghost"
             size="sm"
-            icon={<CheckCheck className="w-3.5 h-3.5 text-[#FF6B00]" />}
+            icon={<CheckCheck className="w-3.5 h-3.5 text-[#EA580C]" />}
             onClick={onClearSeenCounters}
           />
 

@@ -19,9 +19,9 @@ export const ProspectMap: React.FC<{ companies: Company[]; opportunities?: Oppor
     for (const c of plotted) {
       const isOpp = oppIds.has(c.id);
       const marker = L.circleMarker([c.latitude!, c.longitude!], {
-        radius: isOpp ? 10 : 7, color: isOpp ? '#DC2626' : '#FF6B00', fillColor: isOpp ? '#DC2626' : '#FF6B00', fillOpacity: 0.85, weight: 2,
+        radius: isOpp ? 10 : 7, color: isOpp ? '#DC2626' : '#EA580C', fillColor: isOpp ? '#DC2626' : '#EA580C', fillOpacity: 0.85, weight: 2,
       }).addTo(map);
-      marker.bindPopup(`<b>${c.name}</b><br/>${c.city || c.canton}${isOpp ? '<br/>🔥 Occasion détectée' : ''}`);
+      marker.bindPopup(`<b>${c.name}</b><br/>${c.city || c.canton}${isOpp ? '<br/>Occasion détectée' : ''}`);
       marker.on('click', () => onSelect?.(c.id));
       bounds.push([c.latitude!, c.longitude!]);
     }
@@ -30,11 +30,11 @@ export const ProspectMap: React.FC<{ companies: Company[]; opportunities?: Oppor
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companies.length, opportunities.length]);
   if (!plotted.length) {
-    return <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">🗺️ Aucune coordonnée vérifiée pour l’instant — la carte se remplit quand Jimmy géocode les adresses précises (bouton « Enrichir »).</p>;
+    return <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">Aucune coordonnée vérifiée pour l’instant — la carte se remplit quand Jimmy géocode les adresses précises (bouton « Enrichir »).</p>;
   }
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <p className="px-4 py-2 text-xs text-slate-500">🗺️ {plotted.length} entreprise(s) sur la carte · 🟠 prospect · 🔴 occasion détectée</p>
+      <p className="px-4 py-2 text-xs text-slate-500">{plotted.length} entreprise(s) sur la carte · prospect · occasion détectée</p>
       <div ref={ref} className="h-80 w-full" />
     </section>
   );

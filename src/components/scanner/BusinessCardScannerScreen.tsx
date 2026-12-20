@@ -342,11 +342,11 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
           <div className="mb-2">
             <Badge label="Scanner de cartes de visite" variant="orange" />
           </div>
-          <h1 className="font-heading font-bold text-2xl sm:text-3xl text-[#0B2240] tracking-tight">
+          <h1 className="font-heading font-bold text-2xl sm:text-3xl text-[#0F172A] tracking-tight">
             Lire des cartes et ajouter plusieurs sociétés
           </h1>
           <p className="text-sm text-slate-600 mt-1 max-w-2xl">
-            Prenez ou choisissez des photos de cartes. Jimy trouve le nom, le contact, l’adresse, le téléphone, le courriel et le canton sans inventer les informations absentes.
+            Prenez ou choisissez des photos de cartes. Jimmy trouve le nom, le contact, l’adresse, le téléphone, le courriel et le canton sans inventer les informations absentes.
           </p>
         </div>
 
@@ -356,7 +356,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
             variant="secondary"
             size="sm"
             onClick={onNavigateToTargets}
-            icon={<Building2 className="w-4 h-4 text-[#FF6B00]" />}
+            icon={<Building2 className="w-4 h-4 text-[#EA580C]" />}
           />
         </div>
       </div>
@@ -383,11 +383,11 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
       <section className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-slate-300 shadow-md space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-2 pb-4 border-b border-slate-200">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-orange-100 text-[#FF6B00] border border-orange-200 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-orange-100 text-[#EA580C] border border-orange-200 flex items-center justify-center">
               <Camera className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-heading font-bold text-lg text-[#0B2240]">
+              <h2 className="font-heading font-bold text-lg text-[#0F172A]">
                 1. Prendre ou choisir des photos de cartes
               </h2>
               <p className="text-xs text-slate-500">
@@ -415,13 +415,13 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
             e.preventDefault();
             handleFileSelection(e.dataTransfer.files);
           }}
-          className="border-2 border-dashed border-slate-300 hover:border-[#FF6B00] rounded-3xl p-8 text-center bg-slate-50/80 hover:bg-orange-50/30 transition-all space-y-4"
+          className="border-2 border-dashed border-slate-300 hover:border-[#EA580C] rounded-3xl p-8 text-center bg-slate-50/80 hover:bg-orange-50/30 transition-all space-y-4"
         >
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={() => cameraInputRef.current?.click()}
-              className="h-12 px-6 rounded-2xl bg-[#FF6B00] hover:bg-[#E05E00] text-white font-heading font-bold text-sm flex items-center gap-2.5 shadow-md hover:shadow-lg active:scale-95 transition-all cursor-pointer"
+              className="h-12 px-6 rounded-2xl bg-[#EA580C] hover:bg-[#C2410C] text-white font-heading font-bold text-sm flex items-center gap-2.5 shadow-md hover:shadow-lg active:scale-95 transition-all cursor-pointer"
             >
               <Camera className="w-5 h-5" />
               <span>Prendre une photo</span>
@@ -430,9 +430,9 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="h-12 px-6 rounded-2xl bg-white hover:bg-slate-50 text-[#0B2240] border-2 border-slate-300 hover:border-[#0B2240] font-heading font-bold text-sm flex items-center gap-2.5 shadow-xs hover:shadow active:scale-95 transition-all cursor-pointer"
+              className="h-12 px-6 rounded-2xl bg-white hover:bg-slate-50 text-[#0F172A] border-2 border-slate-300 hover:border-[#0F172A] font-heading font-bold text-sm flex items-center gap-2.5 shadow-xs hover:shadow active:scale-95 transition-all cursor-pointer"
             >
-              <Upload className="w-5 h-5 text-[#0B2240]" />
+              <Upload className="w-5 h-5 text-[#0F172A]" />
               <span>Choisir des photos</span>
             </button>
           </div>
@@ -445,7 +445,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
         {/* Selected Photos Thumbnails */}
         {selectedImages.length > 0 && (
           <div className="space-y-3 pt-2">
-            <div className="flex items-center justify-between text-xs font-bold text-[#0B2240]">
+            <div className="flex items-center justify-between text-xs font-bold text-[#0F172A]">
               <span>
                 Ready to Scan ({selectedImages.length} photo
                 {selectedImages.length === 1 ? '' : 's'} selected):
@@ -466,7 +466,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                   <button
                     type="button"
                     onClick={() => removeImage(img.id)}
-                    className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/70 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                    className="absolute top-1.5 right-1.5 w-7 h-7 rounded-[10px] bg-black/70 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
                     title="Retirer la photo"
                   >
                     <X className="w-4 h-4" />
@@ -480,15 +480,15 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                 type="button"
                 onClick={handleScanCards}
                 disabled={isScanning}
-                className="h-13 px-8 rounded-2xl bg-[#0B2240] hover:bg-[#16365C] text-white font-heading font-bold text-sm sm:text-base flex items-center gap-3 shadow-lg hover:shadow-xl active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                className="h-13 px-8 rounded-2xl bg-[#0F172A] hover:bg-[#16365C] text-white font-heading font-bold text-sm sm:text-base flex items-center gap-3 shadow-lg hover:shadow-xl active:scale-95 transition-all cursor-pointer disabled:opacity-50"
               >
                 <Sparkles
-                  className={`w-5 h-5 text-[#FF6B00] ${isScanning ? 'animate-spin' : ''}`}
+                  className={`w-5 h-5 text-[#EA580C] ${isScanning ? 'animate-spin' : ''}`}
                 />
                 <span>
                   {isScanning
                     ? 'Lecture des cartes…'
-                    : 'Lire les cartes avec Jimy'}
+                    : 'Lire les cartes avec Jimmy'}
                 </span>
               </button>
             </div>
@@ -505,7 +505,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                 <span className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
                   ✓
                 </span>
-                <h2 className="font-heading font-bold text-xl text-[#0B2240]">
+                <h2 className="font-heading font-bold text-xl text-[#0F172A]">
                   2. Vérifier et ajouter les sociétés ({extractedCards.length} trouvée(s))
                 </h2>
               </div>
@@ -518,7 +518,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
               <button
                 type="button"
                 onClick={toggleSelectAll}
-                className="text-xs font-semibold text-slate-600 hover:text-[#0B2240] px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer"
+                className="text-xs font-semibold text-slate-600 hover:text-[#0F172A] px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 {extractedCards.every((c) => c.selected) ? 'Tout désélectionner' : 'Tout sélectionner'}
               </button>
@@ -570,13 +570,13 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                         checked={card.selected}
                         disabled={card.saved}
                         onChange={() => toggleCardSelection(card.tempId)}
-                        className="w-5 h-5 rounded-md text-[#FF6B00] focus:ring-[#FF6B00] border-slate-300 cursor-pointer"
+                        className="w-5 h-5 rounded-md text-[#EA580C] focus:ring-[#EA580C] border-slate-300 cursor-pointer"
                       />
                       <div>
                         <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                           Card #{idx + 1}
                         </span>
-                        <h3 className="font-heading font-bold text-base text-[#0B2240]">
+                        <h3 className="font-heading font-bold text-base text-[#0F172A]">
                           {card.name}
                         </h3>
                       </div>
@@ -584,21 +584,21 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
 
                     <div className="flex items-center gap-2 flex-wrap justify-end">
                       {!hasEmail && (
-                        <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 font-semibold text-[11px] border border-amber-200">
+                        <span className="px-2.5 py-1 rounded-[10px] bg-amber-50 text-amber-800 font-semibold text-[11px] border border-amber-200">
                           Pas de courriel, téléphone seulement
                         </span>
                       )}
                       {card.saved ? (
-                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center gap-1 border border-emerald-300">
+                        <span className="px-2.5 py-1 rounded-[10px] bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center gap-1 border border-emerald-300">
                           <Check className="w-3.5 h-3.5 stroke-[3]" />
                           <span>Enregistré</span>
                         </span>
                       ) : isAlreadyInSystem ? (
-                        <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-semibold text-xs border border-amber-300">
+                        <span className="px-2.5 py-1 rounded-[10px] bg-amber-100 text-amber-800 font-semibold text-xs border border-amber-300">
                           Déjà dans la liste
                         </span>
                       ) : (
-                        <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 font-mono font-bold text-xs border border-blue-200">
+                        <span className="px-2.5 py-1 rounded-[10px] bg-blue-50 text-blue-800 font-mono font-bold text-xs border border-blue-200">
                           {((card.confidence || 0.85) * 100).toFixed(0)}% OCR
                         </span>
                       )}
@@ -606,7 +606,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                       <button
                         type="button"
                         onClick={() => removeCard(card.tempId)}
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-[10px] flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                         title="Retirer cette carte"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -627,7 +627,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                           onChange={(e) =>
                             handleCardFieldChange(card.tempId, 'name', e.target.value)
                           }
-                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-semibold text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-semibold text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                         />
                       </div>
 
@@ -648,7 +648,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                                 e.target.value
                               )
                             }
-                            className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 font-medium text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                            className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 font-medium text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                           />
                         </div>
                       </div>
@@ -668,7 +668,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                             onChange={(e) =>
                               handleCardFieldChange(card.tempId, 'email', e.target.value)
                             }
-                            className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 font-mono text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                            className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 font-mono text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                           />
                         </div>
                       </div>
@@ -686,7 +686,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                             onChange={(e) =>
                               handleCardFieldChange(card.tempId, 'phone', e.target.value)
                             }
-                            className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 font-mono text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                            className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 font-mono text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                           />
                         </div>
                       </div>
@@ -702,7 +702,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                           onChange={(e) =>
                             handleCardFieldChange(card.tempId, 'canton', e.target.value)
                           }
-                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-2 font-bold text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-2 font-bold text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                         >
                           {ALL_SWISS_CANTONS.map((c) => (
                             <option key={c.code} value={c.code}>
@@ -723,7 +723,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                           onChange={(e) =>
                             handleCardFieldChange(card.tempId, 'postal_code', e.target.value)
                           }
-                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                         />
                       </div>
 
@@ -738,7 +738,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                           onChange={(e) =>
                             handleCardFieldChange(card.tempId, 'city', e.target.value)
                           }
-                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                         />
                       </div>
 
@@ -751,7 +751,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                           onChange={(e) =>
                             handleCardFieldChange(card.tempId, 'language', e.target.value)
                           }
-                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-2 font-bold text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-2 font-bold text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                         >
                           <option value="de">DE (allemand)</option>
                           <option value="fr">FR (français)</option>
@@ -774,7 +774,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                             onChange={(e) =>
                               handleCardFieldChange(card.tempId, 'address', e.target.value)
                             }
-                            className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 font-medium text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                            className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 font-medium text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                           />
                         </div>
                       </div>
@@ -790,7 +790,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                           onChange={(e) =>
                             handleCardFieldChange(card.tempId, 'notes', e.target.value)
                           }
-                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0B2240] focus:outline-none focus:border-[#0B2240]"
+                          className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl px-3 font-medium text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
                         />
                       </div>
                     </div>
@@ -815,7 +815,7 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
                       <button
                         type="button"
                         onClick={() => handleSaveSingleCard(card)}
-                        className="h-8 px-4 rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-300 hover:border-[#0B2240] font-heading font-bold text-xs text-[#0B2240] flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+                        className="h-8 px-4 rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-300 hover:border-[#0F172A] font-heading font-bold text-xs text-[#0F172A] flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Enregistrer cette société</span>
@@ -836,10 +836,10 @@ export const BusinessCardScannerScreen: React.FC<BusinessCardScannerScreenProps>
               <button
                 type="button"
                 onClick={onNavigateToTargets}
-                className="h-9 px-4 rounded-xl bg-[#0B2240] hover:bg-[#16365C] text-white font-heading font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+                className="h-9 px-4 rounded-xl bg-[#0F172A] hover:bg-[#16365C] text-white font-heading font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0"
               >
                 <span>Voir la liste des sociétés</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#FF6B00]" />
+                <ArrowRight className="w-3.5 h-3.5 text-[#EA580C]" />
               </button>
             </div>
           )}

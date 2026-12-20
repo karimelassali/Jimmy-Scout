@@ -24,6 +24,7 @@ import { InboundLead } from '@/packages/types/src/lead.ts';
 import { Lock, KeyRound } from 'lucide-react';
 import { JimmyChatModal } from './components/jimmy/JimmyChatModal.tsx';
 import { getJimmyMascotState } from './components/jimmy/jimmy-mascot.ts';
+import { dueCallbacks } from '@/packages/types/src/enrichment.ts';
 
 // Code-split heavy screens & modals
 const ControlScreen = lazy(() =>
@@ -264,6 +265,8 @@ export default function App() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [logs, setLogs] = useState<OutboundLog[]>([]);
   const [todaySentCount, setTodaySentCount] = useState(0);
+  const [pendingActionsCount, setPendingActionsCount] = useState(0);
+  const [newOpportunitiesCount, setNewOpportunitiesCount] = useState(0);
   const [zefixConfigured, setZefixConfigured] = useState(false);
   const [sqlReady, setSqlReady] = useState(true);
   const [schedulerStatus, setSchedulerStatus] = useState<SchedulerStatus | null>(null);
@@ -336,6 +339,28 @@ export default function App() {
         const lgData = await logsRes.json();
         setLogs(Array.isArray(lgData) ? lgData : []);
       }
+      try {
+        const actionsRes = await fetch('/api/agent-actions');
+        if (actionsRes.ok) {
+          const actions = await actionsRes.json();
+          setPendingActionsCount(
+            Array.isArray(actions)
+              ? new Set(
+                  actions
+                    .filter((a: any) => a.status === 'pending_approval')
+                    .map((a: any) => a.company_id || a.lead_id || a.recipient_email || a.title)
+                ).size
+              : 0
+          );
+        }
+      } catch { /* badge stays at last known value */ }
+      try {
+        const oppsRes = await fetch('/api/opportunities');
+        if (oppsRes.ok) {
+          const opps = await oppsRes.json();
+          setNewOpportunitiesCount(Array.isArray(opps) ? opps.filter((o: any) => o.status === 'new').length : 0);
+        }
+      } catch { /* badge stays at last known value */ }
       if (healthRes.ok) {
         const hData = await healthRes.json();
         setTodaySentCount(typeof hData.today_sent === 'number' ? hData.today_sent : 0);
@@ -648,15 +673,15 @@ export default function App() {
               <Card>
                 <div className="p-4 space-y-6">
                   <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200 text-[#FF6B00] flex items-center justify-center">
+                    <div className="w-11 h-11 rounded-2xl bg-orange-50 border border-orange-200 text-[#EA580C] flex items-center justify-center">
                       <Lock className="w-5 h-5" />
                     </div>
                     <div>
-                      <h1 className="font-heading font-bold text-xl text-[#0B2240]">
+                      <h1 className="font-heading font-bold text-xl text-[#0F172A]">
                         JimiScout Owner Access
                       </h1>
                       <p className="text-xs text-slate-500">
-                        Espace privé d’achat de machines suisses — JIMY EXPORT
+                        Espace privé d’achat de machines suisses — JIMI EXPORT
                       </p>
                     </div>
                   </div>
@@ -706,21 +731,19 @@ export default function App() {
 
           {/* Offline Banner */}
           {!isOnline && (
-            <Banner
-              status="warning"
-              container="section"
-              collapsible={false}
-              title="Mode hors ligne — données suisses en cache"
-            />
+            <div role="status" className="flex h-7 items-center justify-center gap-2 bg-amber-100 px-3 text-[13px] font-medium text-amber-900">
+              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+              Hors ligne · données en cache
+            </div>
           )}
 
           {/* Top Navigation Bar */}
           <TopHeader
             activeTab={activeTab}
             onSelectTab={selectTab}
-            unreadCount={unseenLeadsCount}
-            sentCount={unseenLogsCount}
-            notificationCount={unreadNotificationsCount}
+            accueilCount={pendingActionsCount + dueCallbacks(companies).length}
+            affairesCount={unseenLeadsCount + newOpportunitiesCount}
+            notificationCount={unseenLeadsCount}
             onOpenNotifications={() => setIsNotificationOpen(true)}
             onOpenJimmy={() => setIsJimmyChatOpen(true)}
             onPrimaryAction={handlePrimaryTrigger}
@@ -731,7 +754,7 @@ export default function App() {
           />
 
       {/* Responsive Workspace Container */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 min-w-0">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 min-w-0">
           <Suspense fallback={<ScreenLoader />}>
             {activeTab === 'control' && (
               <ControlScreen
@@ -827,9 +850,19 @@ export default function App() {
               <ZefixCheckerScreen zefixConfigured={zefixConfigured} />
             )}
             {activeTab === 'affaires' && (
-              <AffairesScreen leads={leads} onRefresh={fetchData} />
+              <AffairesScreen
+                leads={leads}
+                companies={companies}
+                onRefresh={fetchData}
+                initialLeadId={focusedLeadId}
+                onClearFocusedLead={handleClearFocusedLead}
+                onUpdateLeadStatus={handleUpdateLeadStatus}
+                onDeleteLead={handleDeleteLead}
+                openInboundModalInitially={openInboundModal}
+                onInboundModalClose={() => setOpenInboundModal(false)}
+              />
             )}
-            {activeTab === 'plus' && <PlusScreen onSelectTab={selectTab} />}
+            {activeTab === 'plus' && <PlusScreen onSelectTab={selectTab} onPrimaryAction={handlePrimaryTrigger} />}
           </Suspense>
       </main>
 
@@ -837,8 +870,8 @@ export default function App() {
       <BottomBar
         activeTab={activeTab}
         onSelectTab={selectTab}
-        leadsCount={unseenLeadsCount}
-        sentCount={unseenLogsCount}
+        accueilCount={pendingActionsCount + dueCallbacks(companies).length}
+        affairesCount={unseenLeadsCount + newOpportunitiesCount}
       />
 
       <Suspense fallback={<ScreenLoader />}>

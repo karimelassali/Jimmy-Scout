@@ -25,15 +25,15 @@ export const SellerPortalScreen: React.FC = () => {
         className="mt-1 h-12 w-full min-w-0 rounded-xl border border-slate-200 px-3 text-base text-slate-900" />
     </label>
   );
-  if (state === 'done') return <div className="mx-auto max-w-md py-16 text-center"><p className="text-5xl">🚜</p><h1 className="mt-4 text-2xl font-bold text-[#0B2240]">{t.done}</h1></div>;
+  if (state === 'done') return <div className="mx-auto max-w-md py-16 text-center"><p className="text-5xl"></p><h1 className="mt-4 text-2xl font-bold text-[#0F172A]">{t.done}</h1></div>;
   return (
     <div className="mx-auto w-full max-w-md space-y-4 py-6">
       <div className="flex justify-center gap-2">
         {(Object.keys(T) as Array<keyof typeof T>).map((l) => (
-          <button key={l} onClick={() => setLang(l)} className={`rounded-full px-3 py-1.5 text-sm font-bold uppercase ${lang === l ? 'bg-[#0B2240] text-white' : 'bg-slate-100 text-slate-600'}`}>{l}</button>
+          <button key={l} onClick={() => setLang(l)} className={`rounded-[10px] px-3 py-1.5 text-sm font-bold uppercase ${lang === l ? 'bg-[#0F172A] text-white' : 'bg-slate-100 text-slate-600'}`}>{l}</button>
         ))}
       </div>
-      <h1 className="text-center font-heading text-2xl font-bold text-[#0B2240]">🚜 {t.title}</h1>
+      <h1 className="text-center font-heading text-2xl font-bold text-[#0F172A]">{t.title}</h1>
       {field('machine', t.machine)}{field('hours', t.hours, 'number')}{field('price', t.price, 'number')}
       {field('contact', t.contact)}{field('company', t.company)}
       <label className="block text-sm font-medium text-slate-600">{t.photos}
@@ -43,10 +43,10 @@ export const SellerPortalScreen: React.FC = () => {
       {/* Honeypot: humans never see/fill this. */}
       <input value={form.website_hp} onChange={(e) => setForm({ ...form, website_hp: e.target.value })} tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
       {state === 'error' && <p className="text-sm font-medium text-red-600">{t.error}</p>}
-      <button onClick={() => void submit()} disabled={state === 'sending'} className="h-12 w-full rounded-full bg-[#FF6B00] text-base font-bold text-white disabled:opacity-50">
+      <button onClick={() => void submit()} disabled={state === 'sending'} className="h-12 w-full rounded-[10px] bg-[#EA580C] text-base font-bold text-white disabled:opacity-50">
         {state === 'sending' ? '…' : t.send}
       </button>
-      <p className="text-center text-xs text-slate-400">🔒 {t.privacy}</p>
+      <p className="text-center text-xs text-slate-400">{t.privacy}</p>
     </div>
   );
 };

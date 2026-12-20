@@ -20,7 +20,7 @@ import {
   suppressionReasonLabel,
   type StatusFilter,
 } from './targets-helpers.ts';
-import { CompanyEnrichmentPanel } from './CompanyEnrichmentPanel.tsx';
+import { CompanyDetail, CompanyLogo, companyMeta } from './CompanyDetail.tsx';
 import { ProspectMap } from './ProspectMap.tsx';
 import { prospectScore, telHref } from '@/packages/types/src/enrichment.ts';
 import {
@@ -46,6 +46,8 @@ import {
   Globe,
   Wrench,
   Settings,
+  MoreHorizontal,
+  Map as MapIcon,
 } from 'lucide-react';
 
 interface TargetsScreenProps {
@@ -84,47 +86,6 @@ function closestPaceIndex(value: number): number {
   return best;
 }
 
-/** Logo of a fetched company; click expands it (handled by the parent). */
-const CompanyLogo: React.FC<{
-  company: Company;
-  onExpand: (company: Company, src: string) => void;
-}> = ({ company, onExpand }) => {
-  const sources = getCompanyLogoSources(company);
-  const [sourceIndex, setSourceIndex] = useState(0);
-  const src = sources[sourceIndex];
-  if (!src) {
-    return (
-      <span
-        aria-hidden="true"
-        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-[#EAF0F8] text-sm font-bold text-[#0B2240]"
-      >
-        {getCompanyInitials(company.name)}
-      </span>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onExpand(company, src);
-      }}
-      title={`Agrandir le logo de ${company.name}`}
-      aria-label={`Agrandir le logo de ${company.name}`}
-      className="flex h-12 w-12 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1 transition-shadow hover:ring-2 hover:ring-[#FF6B00]/60 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
-    >
-      <img
-        src={src}
-        alt={`Logo ${company.name}`}
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setSourceIndex((i) => i + 1)}
-        className="max-h-full max-w-full object-contain [filter:drop-shadow(0_0_1.5px_rgba(11,34,64,0.65))]"
-      />
-    </button>
-  );
-};
-
 export const TargetsScreen: React.FC<TargetsScreenProps> = ({
   settings,
   companies,
@@ -139,7 +100,9 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
   );
   const [languageFilter, setLanguageFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [expandedCompanyId, setExpandedCompanyId] = useState<string | null>(null);
+  const [detailCompanyId, setDetailCompanyId] = useState<string | null>(null);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const [callbackOnly, setCallbackOnly] = useState(false);
   const [expandedLogo, setExpandedLogo] = useState<{
     company: Company;
     src: string;
@@ -158,8 +121,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
     }
   });
   const [view, setView] = useState<ScreenView>('ready');
-  const [sortByScore, setSortByScore] = useState(false);
-  const [showMap, setShowMap] = useState(false);
+    const [showMap, setShowMap] = useState(false);
   const [enriching, setEnriching] = useState(false);
   const [poolSearch, setPoolSearch] = useState('');
 
@@ -220,7 +182,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
   // (pas seulement dans la modale « Refus »).
   useEffect(() => {
     void loadSuppressions();
-    // Radar hits colour the map pins red and feed the 🎯 row score.
+    // Radar hits colour the map pins red and feed the row score.
     void (async () => {
       try {
         const res = await fetch('/api/opportunities');
@@ -471,6 +433,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
       await onRefreshCompanies();
       showToast(`${companyToDelete.name} a été retirée`);
       setCompanyToDelete(null);
+      setDetailCompanyId(null);
     } catch {
       showToast('Impossible de supprimer la société', true);
     } finally {
@@ -492,10 +455,14 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
   const toVerifyCount = companies.filter((c) => getCompanyStatus(c) === 'to_verify').length;
   const noEmailCount = companies.filter((c) => getCompanyStatus(c) === 'no_email').length;
 
+  const callbackCount = companies.filter((c) => (c.call_logs || []).some((l) => l.callback_at)).length;
   const filteredCompanies = (() => {
-    const list = filterCompanies(companies, searchTerm, cantonFilter, languageFilter, statusFilter);
-    return sortByScore ? [...list].sort((a, b) => prospectScore(b, opportunities).score - prospectScore(a, opportunities).score) : list;
+    let list = filterCompanies(companies, searchTerm, cantonFilter, languageFilter, statusFilter);
+    if (callbackOnly) list = list.filter((c) => (c.call_logs || []).some((l) => l.callback_at));
+    // Default sort by relevance score, silently (no score pill on rows).
+    return [...list].sort((a, b) => prospectScore(b, opportunities).score - prospectScore(a, opportunities).score);
   })();
+  const detailCompany = detailCompanyId ? companies.find((c) => c.id === detailCompanyId) || null : null;
 
   const cantonsPresent = Array.from(
     new Set(companies.map((c) => c.canton.toUpperCase()))
@@ -508,15 +475,14 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
     setShowAddModal(true);
   };
 
-  const statusChips: { id: StatusFilter; label: string; count: number }[] = [
+  const statusChips: { id: 'all' | 'ready' | 'callback'; label: string; count: number }[] = [
     { id: 'all', label: 'Toutes', count: companies.length },
     { id: 'ready', label: 'Prêtes', count: readyCount },
-    { id: 'to_verify', label: 'À vérifier', count: toVerifyCount },
-    { id: 'no_email', label: 'Sans e-mail', count: noEmailCount },
+    { id: 'callback', label: 'À rappeler', count: callbackCount },
   ];
 
   return (
-    <div className="space-y-8 pb-24 pt-2 md:pb-12">
+    <div className="space-y-4 pb-24 pt-1 md:pb-12">
       {/* Snackbar Toast */}
       {toast && (
         <div className="fixed bottom-20 left-1/2 z-50 w-full max-w-xl -translate-x-1/2 px-4 md:bottom-6">
@@ -532,112 +498,75 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
       )}
 
       {/* Page heading */}
-      <section className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div className="max-w-2xl">
-          <div className="mb-2 flex items-center gap-2 text-xs text-slate-500">
-            <StatusDot variant="warning" label="Cantons actifs" />
-            <span>{settings.selected_cantons.length} cantons actifs · {activeContractorsTotal} sociétés prêtes</span>
-          </div>
-          <h1 className="font-heading text-3xl font-medium leading-tight text-[#0B2240] sm:text-4xl">
-            {isPoolView ? (
-              <>
-                Pool (récolte){' '}
-                <span className="ml-1 inline-flex items-center rounded-full bg-[#0B2240] px-3 py-1 align-middle text-sm font-bold text-white">
-                  {POOL_SAMPLE.length}
-                </span>
-              </>
-            ) : (
-              <>
-                Entreprises prêtes{' '}
-                <span className="ml-1 inline-flex items-center rounded-full bg-[#0B2240] px-3 py-1 align-middle text-sm font-bold text-white">
-                  {readyCount} sur {companies.length}
-                </span>
-              </>
-            )}
+      <section className="flex items-start justify-between gap-3 pt-1">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-bold leading-tight text-[#0F172A]">
+            {isPoolView ? 'Pool (récolte)' : 'Entreprises'}
           </h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">
+          <p className="mt-1 text-[13px] font-medium tabular-nums text-[#475569]">
             {isPoolView
-              ? 'Liste brute récoltée, sans e-mail pour l’instant. Jimmy vérifie chaque entreprise avant qu’elle apparaisse dans « Entreprises prêtes ».'
-              : 'Les sociétés vérifiées, avec leur ville et leur canton — prêtes à être contactées.'}
+              ? `${POOL_SAMPLE.length} entreprises brutes`
+              : `${companies.length} entreprises · triées par pertinence`}
           </p>
-          {!isPoolView && (
-            <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-slate-400">
-              <MapPin className="w-3.5 h-3.5" />
-              <span>La ville de chaque entreprise vient du registre des entreprises (LINDAS / Zefix).</span>
-            </p>
-          )}
         </div>
-
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-          {/* Developer toggle — OFF by default, local only. */}
-          <div className="flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3">
-            <Wrench className="w-3.5 h-3.5 text-slate-500" />
-            <span className="text-xs font-medium text-slate-600">Développeur</span>
+        {!isPoolView && (
+          <div className="relative shrink-0">
             <button
               type="button"
-              role="switch"
-              aria-checked={devMode}
-              aria-label="Mode développeur"
-              onClick={handleToggleDevMode}
-              className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors ${
-                devMode ? 'bg-[#FF6B00]' : 'bg-slate-300'
-              }`}
+              aria-label="Plus d’actions sur les entreprises"
+              aria-expanded={actionsMenuOpen}
+              onClick={() => setActionsMenuOpen(!actionsMenuOpen)}
+              className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#E2E8F0] bg-white text-[#475569]"
             >
-              <span
-                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                  devMode ? 'left-[22px]' : 'left-0.5'
-                }`}
-              />
+              <MoreHorizontal className="h-5 w-5" strokeWidth={1.75} />
             </button>
+            {actionsMenuOpen && (
+              <div className="absolute right-0 top-12 z-30 w-64 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-lg">
+                <button type="button" onClick={() => { setShowMap(!showMap); setActionsMenuOpen(false); }} className="flex h-11 w-full items-center gap-2 rounded-[10px] px-3 text-left text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]">
+                  <MapIcon className="h-4 w-4 text-[#475569]" strokeWidth={1.75} /> {showMap ? 'Masquer la carte' : 'Carte'}
+                </button>
+                <button type="button" disabled={enriching} onClick={async () => { setActionsMenuOpen(false); setEnriching(true); try { await fetch('/api/companies/backfill-enrichment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); await onRefreshCompanies(); showToast('Enrichissement terminé : téléphone, horaires, parc machines'); } catch { showToast('Enrichissement impossible', true); } finally { setEnriching(false); } }} className="flex h-11 w-full items-center gap-2 rounded-[10px] px-3 text-left text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50">
+                  <Search className="h-4 w-4 text-[#475569]" strokeWidth={1.75} /> {enriching ? 'Enrichissement…' : 'Enrichir (tél, horaires, machines)'}
+                </button>
+                <button type="button" onClick={() => { setActionsMenuOpen(false); openAddModal(); }} className="flex h-11 w-full items-center gap-2 rounded-[10px] px-3 text-left text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]">
+                  <Plus className="h-4 w-4 text-[#475569]" strokeWidth={1.75} /> Ajouter une société
+                </button>
+                <button type="button" onClick={() => { setActionsMenuOpen(false); setShowCsvModal(true); }} className="flex h-11 w-full items-center gap-2 rounded-[10px] px-3 text-left text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]">
+                  <Upload className="h-4 w-4 text-[#475569]" strokeWidth={1.75} /> Importer / exporter CSV
+                </button>
+                {onNavigateToScanner && (
+                  <button type="button" onClick={() => { setActionsMenuOpen(false); onNavigateToScanner(); }} className="flex h-11 w-full items-center gap-2 rounded-[10px] px-3 text-left text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]">
+                    <Camera className="h-4 w-4 text-[#475569]" strokeWidth={1.75} /> Scanner des cartes
+                  </button>
+                )}
+                <button type="button" onClick={() => { setActionsMenuOpen(false); void loadSuppressions(); setShowSuppressionModal(true); }} className="flex h-11 w-full items-center gap-2 rounded-[10px] px-3 text-left text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]">
+                  <ShieldAlert className="h-4 w-4 text-[#475569]" strokeWidth={1.75} /> Refus (STOP)
+                </button>
+                <div className="mt-1 flex h-11 items-center justify-between gap-2 border-t border-[#E2E8F0] px-3 pt-1">
+                  <span className="flex items-center gap-2 text-sm font-medium text-[#475569]">
+                    <Wrench className="h-4 w-4" strokeWidth={1.75} /> Développeur
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={devMode}
+                    aria-label="Mode développeur"
+                    onClick={handleToggleDevMode}
+                    className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors ${devMode ? 'bg-[#EA580C]' : 'bg-slate-300'}`}
+                  >
+                    <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${devMode ? 'left-[22px]' : 'left-0.5'}`} />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-
-          {!isPoolView && (
-            <>
-              <Button
-                label="Refus"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  void loadSuppressions();
-                  setShowSuppressionModal(true);
-                }}
-                icon={<ShieldAlert className="w-3.5 h-3.5 text-slate-500" />}
-              />
-
-              <Button
-                label="Importer / exporter CSV"
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowCsvModal(true)}
-                icon={<Upload className="w-3.5 h-3.5 text-[#FF6B00]" />}
-              />
-
-              {onNavigateToScanner && (
-                <Button
-                  label="Scanner des cartes"
-                  variant="secondary"
-                  size="sm"
-                  onClick={onNavigateToScanner}
-                  icon={<Camera className="w-4 h-4 text-[#FF6B00]" />}
-                />
-              )}
-
-              <Button
-                label="Ajouter une société"
-                variant="primary"
-                size="sm"
-                onClick={openAddModal}
-                icon={<Plus className="w-4 h-4" />}
-              />
-            </>
-          )}
-        </div>
+        )}
       </section>
 
       {/* Developer banner + view switch — only visible in dev mode. */}
       {devMode && (
         <section className="space-y-3">
-          <div className="rounded-xl bg-[#FF6B00] px-4 py-2.5 text-sm font-medium text-white">
+          <div className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-medium text-white">
             Mode développeur activé — visible uniquement pour vous
           </div>
           <SegmentedControl
@@ -656,27 +585,27 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
         <>
           {/* POOL VIEW — raw harvest, developer only */}
           <section className="rounded-xl border border-amber-200 bg-[#FFF4E8] p-4 text-sm leading-6 text-slate-700">
-            <strong className="text-[#0B2240]">Échantillon LINDAS — {POOL_SAMPLE.length} sociétés.</strong>{' '}
+            <strong className="text-[#0F172A]">Échantillon LINDAS — {POOL_SAMPLE.length} sociétés.</strong>{' '}
             Liste brute récoltée (LINDAS) — sans e-mail pour l’instant. Jimmy vérifie chaque
             entreprise avant qu’elle apparaisse dans « Entreprises prêtes ».
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-            <div className="relative flex h-11 max-w-md items-center rounded-lg border border-slate-200 bg-white px-3 focus-within:border-[#0B2240]">
+            <div className="relative flex h-11 max-w-md items-center rounded-lg border border-slate-200 bg-white px-3 focus-within:border-[#0F172A]">
               <Search className="w-4 h-4 text-slate-400 mr-3 shrink-0" />
               <input
                 type="text"
                 value={poolSearch}
                 onChange={(e) => setPoolSearch(e.target.value)}
                 placeholder="Rechercher dans le pool (nom, ville, UID)…"
-                className="w-full bg-transparent text-sm text-[#0B2240] placeholder:text-slate-400 focus:outline-none"
+                className="w-full bg-transparent text-sm text-[#0F172A] placeholder:text-slate-400 focus:outline-none"
                 aria-label="Rechercher dans le pool"
               />
               {poolSearch && (
                 <button
                   type="button"
                   onClick={() => setPoolSearch('')}
-                  className="text-slate-400 hover:text-[#0B2240] p-1 cursor-pointer"
+                  className="text-slate-400 hover:text-[#0F172A] p-1 cursor-pointer"
                   aria-label="Effacer la recherche"
                 >
                   <X className="w-4 h-4" />
@@ -691,7 +620,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
             {filteredPool.length === 0 ? (
               <div className="p-11 text-center">
-                <p className="text-sm font-medium text-[#0B2240]">Aucune entreprise ne correspond à cette recherche.</p>
+                <p className="text-sm font-medium text-[#0F172A]">Aucune entreprise ne correspond à cette recherche.</p>
                 <p className="mt-1 text-xs text-slate-500">Essayez un autre mot, ou effacez la recherche.</p>
               </div>
             ) : (
@@ -699,7 +628,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                 {filteredPool.map((entry) => (
                   <li key={entry.uid} className="flex flex-col gap-2 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
                     <div className="min-w-0 flex-1">
-                      <div className="text-[15px] font-bold text-[#0B2240]">{entry.name}</div>
+                      <div className="text-[15px] font-bold text-[#0F172A]">{entry.name}</div>
                       <div className="mt-1 line-clamp-2 text-sm leading-5 text-slate-500">{entry.purpose}</div>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
@@ -707,7 +636,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                       <span className="flex items-center gap-1 text-sm text-slate-500">
                         <MapPin className="w-3.5 h-3.5 text-slate-400" />
                         {entry.city}
-                        <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EAF0F8] px-2 py-0.5 text-xs font-bold text-[#0B2240]">
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-[#F1F5F9] px-2 py-0.5 text-xs font-bold text-[#0F172A]">
                           <CantonIcon code={entry.canton} size={16} />
                           {entry.canton}
                         </span>
@@ -721,150 +650,99 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
         </>
       ) : (
         <>
-          {/* FILTERS CARD */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-            <h2 className="font-heading text-base font-medium text-[#0B2240]">Recherche et filtres</h2>
-            <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-end">
-              <div className="relative flex h-11 flex-1 items-center rounded-lg border border-slate-200 bg-white px-3 focus-within:border-[#0B2240]">
-                <Search className="w-4 h-4 text-slate-400 mr-3 shrink-0" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Rechercher une société ou une ville"
-                  className="w-full bg-transparent text-sm text-[#0B2240] placeholder:text-slate-400 focus:outline-none"
-                  aria-label="Rechercher une entreprise ou une ville"
-                />
-                {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchTerm('')}
-                    className="text-slate-400 hover:text-[#0B2240] p-1 cursor-pointer"
-                    aria-label="Effacer la recherche"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-500">Canton</label>
-                <select
-                  value={cantonFilter}
-                  onChange={(e) => setCantonFilter(e.target.value)}
-                  className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-[#0B2240] focus:border-[#FF6B00] focus:outline-none lg:w-44"
-                  aria-label="Filtrer par canton"
-                >
-                  <option value="all">Tous les cantons</option>
-                  {cantonsPresent.map((code) => (
-                    <option key={code} value={code}>
-                      Canton {code}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-500">Langue</label>
-                <select
-                  value={languageFilter}
-                  onChange={(e) => setLanguageFilter(e.target.value)}
-                  className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-[#0B2240] focus:border-[#FF6B00] focus:outline-none lg:w-44"
-                  aria-label="Filtrer par langue"
-                >
-                  <option value="all">Toutes les langues</option>
-                  <option value="de">Allemand (DE)</option>
-                  <option value="fr">Français (FR)</option>
-                  <option value="it">Italien (IT)</option>
-                </select>
-              </div>
+          {/* Search + filters */}
+          <section className="space-y-3">
+            <div className="relative flex h-11 items-center rounded-[10px] border border-[#E2E8F0] bg-white px-3 focus-within:border-[#EA580C]">
+              <Search className="mr-2.5 h-4 w-4 shrink-0 text-[#94A3B8]" strokeWidth={1.75} />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Rechercher une entreprise"
+                className="w-full min-w-0 bg-transparent text-base text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
+                aria-label="Rechercher une entreprise"
+              />
+              {searchTerm && (
+                <button type="button" onClick={() => setSearchTerm('')} className="p-1 text-[#94A3B8]" aria-label="Effacer la recherche">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              {statusChips.map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => setStatusFilter(chip.id)}
-                  aria-pressed={statusFilter === chip.id}
-                  className={`flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors ${
-                    statusFilter === chip.id
-                      ? 'bg-[#0B2240] text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {chip.label}
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
-                      statusFilter === chip.id ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
+            <div className="flex flex-wrap items-center gap-2">
+              {statusChips.map((chip) => {
+                const isActive = chip.id === 'callback' ? callbackOnly : !callbackOnly && statusFilter === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      if (chip.id === 'callback') { setCallbackOnly(true); setStatusFilter('all'); }
+                      else { setCallbackOnly(false); setStatusFilter(chip.id); }
+                    }}
+                    className={`flex h-10 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold tabular-nums ${
+                      isActive ? 'bg-[#0F172A] text-white' : 'border border-[#E2E8F0] bg-white text-[#475569]'
                     }`}
                   >
-                    {chip.count}
-                  </span>
-                </button>
-              ))}
+                    {chip.label} ({chip.count})
+                  </button>
+                );
+              })}
+              <select
+                value={cantonFilter}
+                onChange={(e) => setCantonFilter(e.target.value)}
+                className="h-10 rounded-[10px] border border-[#E2E8F0] bg-white px-2 text-sm font-medium text-[#475569]"
+                aria-label="Filtrer par canton"
+              >
+                <option value="all">Cantons</option>
+                {cantonsPresent.map((code) => (
+                  <option key={code} value={code}>{code}</option>
+                ))}
+              </select>
+              <select
+                value={languageFilter}
+                onChange={(e) => setLanguageFilter(e.target.value)}
+                className="h-10 rounded-[10px] border border-[#E2E8F0] bg-white px-2 text-sm font-medium text-[#475569]"
+                aria-label="Filtrer par langue"
+              >
+                <option value="all">Langue</option>
+                <option value="de">DE</option>
+                <option value="fr">FR</option>
+                <option value="it">IT</option>
+              </select>
             </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" onClick={() => setSortByScore(!sortByScore)} aria-pressed={sortByScore}
-                className={`h-9 rounded-full px-3.5 text-sm font-bold ${sortByScore ? 'bg-[#0B2240] text-white' : 'bg-slate-100 text-slate-700'}`}>🎯 Meilleurs scores</button>
-              <button type="button" onClick={() => setShowMap(!showMap)} aria-pressed={showMap}
-                className={`h-9 rounded-full px-3.5 text-sm font-bold ${showMap ? 'bg-[#0B2240] text-white' : 'bg-slate-100 text-slate-700'}`}>🗺️ Carte</button>
-              <button type="button" disabled={enriching} onClick={async () => { setEnriching(true); try { await fetch('/api/companies/backfill-enrichment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); await onRefreshCompanies(); showToast('Enrichissement terminé : téléphone, horaires, parc machines'); } catch { showToast('Enrichissement impossible', true); } finally { setEnriching(false); } }}
-                className="h-9 rounded-full bg-orange-50 px-3.5 text-sm font-bold text-[#9A4A00] disabled:opacity-50">{enriching ? '🔎 Enrichissement…' : '🔎 Enrichir (tél, horaires, machines)'}</button>
-            </div>
-            {showMap && <div className="mt-3"><ProspectMap companies={filteredCompanies} opportunities={opportunities} onSelect={(id) => setExpandedCompanyId(id)} /></div>}
-            <p className="mt-3 text-[13px] text-slate-400">
-              {filteredCompanies.length} entreprise{filteredCompanies.length === 1 ? '' : 's'} affichée{filteredCompanies.length === 1 ? '' : 's'} sur {companies.length}
-            </p>
+            {showMap && (
+              <ProspectMap companies={filteredCompanies} opportunities={opportunities} onSelect={(id) => setDetailCompanyId(id)} />
+            )}
           </section>
 
-          {/* READY COMPANIES LIST */}
-          <section
-            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-            data-tour="company-database"
-          >
+          {/* Company list — full-bleed rows, one call action */}
+          <section className="-mx-4 border-y border-[#E2E8F0] bg-white sm:mx-0 sm:rounded-xl sm:border" data-tour="company-database">
             {filteredCompanies.length === 0 ? (
               <div className="p-11 text-center">
-                <Building2 className="w-6 h-6 text-slate-400 mx-auto" />
-                {statusFilter === 'to_verify' || statusFilter === 'no_email' ? (
-                  <>
-                    <p className="mt-2 text-sm font-medium text-[#0B2240]">Rien à vérifier pour le moment.</p>
-                    <p className="mt-1 text-xs text-slate-500">Toutes les entreprises prêtes sont dans la liste ci-dessus.</p>
-                  </>
-                ) : (
-                  <>
-                    <p className="mt-2 text-sm font-medium text-[#0B2240]">Aucune entreprise ne correspond à ces critères.</p>
-                    <p className="mt-1 text-xs text-slate-500">Essayez un autre mot, ou effacez les filtres.</p>
-                  </>
-                )}
+                <Building2 className="mx-auto h-6 w-6 text-[#94A3B8]" strokeWidth={1.75} />
+                <p className="mt-2 text-sm font-medium text-[#0F172A]">Aucune entreprise ne correspond à ces critères.</p>
+                <p className="mt-1 text-[13px] text-[#475569]">Essayez un autre mot, ou effacez les filtres.</p>
               </div>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-[#E2E8F0]">
                 {filteredCompanies.map((comp) => {
-                  const status = getCompanyStatus(comp);
-                  const hasVerifiedEmail = Boolean(comp.email && comp.verified_email !== false);
-                  const isExpanded = expandedCompanyId === comp.id;
-                  // Motif du refus propre à cette société (courriel/domaine),
-                  // pour l'afficher sur la carte — pas les rebonds des autres.
-                  const suppression =
-                    status === 'refused'
-                      ? findSuppressionForCompany(suppressions, comp)
-                      : undefined;
+                  const tel = telHref(comp.phone);
+                  const sc = prospectScore(comp, opportunities);
                   return (
                     <li key={comp.id}>
                       <div
                         role="button"
                         tabIndex={0}
-                        aria-expanded={isExpanded}
-                        onClick={() => setExpandedCompanyId(isExpanded ? null : comp.id)}
+                        aria-label={`Ouvrir la fiche de ${comp.name}`}
+                        onClick={() => setDetailCompanyId(comp.id)}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
-                            setExpandedCompanyId(isExpanded ? null : comp.id);
+                            setDetailCompanyId(comp.id);
                           }
                         }}
-                        className="flex w-full cursor-pointer flex-col gap-3 px-4 py-4 text-left transition-colors hover:bg-[#EAF0F8] sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                        className="flex min-h-[88px] w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[#F8FAFC]"
                       >
                         <CompanyLogo
                           key={`${comp.id}:${comp.logo_url || ''}`}
@@ -872,187 +750,30 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                           onExpand={(company, src) => setExpandedLogo({ company, src })}
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-base font-bold text-[#0B2240]">{comp.name}</div>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                            <span className="inline-flex items-center gap-1">
-                              <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                              {getDisplayCity(comp)}
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EAF0F8] px-2 py-0.5 text-xs font-bold text-[#0B2240]">
-                              <CantonIcon code={comp.canton} size={16} />
-                              {comp.canton}
-                            </span>
-                            {(() => {
-                              const sc = prospectScore(comp, opportunities);
-                              const known = sc.reasons.length > 0;
-                              return (
-                                <span
-                                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${known && sc.score >= 50 ? 'bg-[#0B2240] text-white' : known ? 'bg-orange-50 text-[#9A4A00]' : 'bg-slate-100 text-slate-400'}`}
-                                  title={known ? sc.reasons.map((r) => `${r.label}: ${r.points > 0 ? '+' : ''}${r.points}`).join('\n') : 'Score inconnu — pas encore de données (parc machines, téléphone, signal de vente)'}
-                                  aria-label={known ? `Score ${sc.score} sur 100` : 'Score inconnu'}
-                                >
-                                  🎯 {known ? sc.score : '—'}
-                                </span>
-                              );
-                            })()}
+                          <div className="flex items-center gap-2">
+                            <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-[#0F172A]">{comp.name}</span>
+                            {sc.reasons.length > 0 && sc.score >= 70 && (
+                              <span className="shrink-0 rounded-md bg-orange-50 px-1.5 py-0.5 text-[11px] font-bold text-[#9A3412]">Top</span>
+                            )}
                           </div>
+                          <p className="mt-0.5 truncate text-[13px] font-medium text-[#475569]">{companyMeta(comp)}</p>
                         </div>
-
-                        <div className="flex shrink-0 flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
-                            <Mail className="w-4 h-4 text-slate-400" />
-                            <span className="max-w-56 truncate font-mono text-[13px]">
-                              {comp.email || 'Pas de courriel, téléphone seulement'}
-                            </span>
-                          </span>
-                          {hasVerifiedEmail && (
-                            <span className="text-xs font-bold text-[#178A5B]">✓ vérifié</span>
-                          )}
-                          <span className="rounded-md bg-[#EEF2F7] px-2 py-0.5 text-[11px] font-bold uppercase text-slate-600">
-                            {comp.language || 'de'}
-                          </span>
-                          {status === 'ready' && (
-                            <span className="rounded-full bg-[#E6F5EE] px-2.5 py-1 text-xs font-bold text-[#178A5B]">
-                              ● Prête
-                            </span>
-                          )}
-                          {status === 'to_verify' && (
-                            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
-                              Courriel à vérifier
-                            </span>
-                          )}
-                          {status === 'no_email' && (
-                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
-                              Sans e-mail
-                            </span>
-                          )}
-                          {status === 'refused' && (
-                            <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700">
-                              Refus (STOP)
-                              {suppression &&
-                                ` — ${suppressionReasonLabel(suppression.reason)} : ${
-                                  suppression.email || `@${suppression.domain}`
-                                }`}
-                            </span>
-                          )}
-                          {telHref(comp.phone) && (
-                            <a href={telHref(comp.phone)!} onClick={(e) => e.stopPropagation()}
-                              title={`Appeler ${comp.name}`} aria-label={`Appeler ${comp.name}`}
-                              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#178A5B] px-3.5 text-sm font-bold text-white shadow-sm hover:bg-[#12734c]">
-                              <Phone className="w-4 h-4" /> Appeler
-                            </a>
-                          )}
+                        {tel ? (
                           <a
-                            href={getCompanyMapsUrl(comp)}
-                            target="_blank"
-                            rel="noreferrer"
+                            href={tel}
                             onClick={(e) => e.stopPropagation()}
-                            title={`Itinéraire vers ${comp.name}`}
-                            aria-label={`Itinéraire vers ${comp.name}`}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#FF6B00] px-3.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#E55F00]"
+                            title={`Appeler ${comp.name}`}
+                            aria-label={`Appeler ${comp.name}`}
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-emerald-50 text-emerald-700"
                           >
-                            <Navigation className="w-4 h-4" />
-                            Itinéraire
+                            <Phone className="h-5 w-5" strokeWidth={1.75} />
                           </a>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingCompany({ ...comp });
-                            }}
-                            title="Modifier la société"
-                            aria-label={`Modifier ${comp.name}`}
-                            className="flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-[#0B2240]"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setCompanyToDelete(comp);
-                            }}
-                            aria-label={`Retirer ${comp.name}`}
-                            title="Supprimer la société"
-                            className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                          <ChevronDown
-                            className={`w-4 h-4 shrink-0 text-slate-400 transition-transform ${
-                              isExpanded ? 'rotate-180' : ''
-                            }`}
-                          />
-                        </div>
+                        ) : (
+                          <span aria-hidden="true" title="Pas de téléphone" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-slate-50 text-[#CBD5E1]">
+                            <Phone className="h-5 w-5" strokeWidth={1.75} />
+                          </span>
+                        )}
                       </div>
-
-                      {isExpanded && (
-                        <div className="mx-4 mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:mx-5">
-                          <div className="flex flex-col gap-3 text-sm sm:flex-row sm:gap-8">
-                            <div>
-                              <div className="text-[11px] font-medium text-slate-400">Téléphone</div>
-                              <div className="mt-0.5 flex items-center gap-1.5 font-medium text-[#0B2240]">
-                                <Phone className="w-3.5 h-3.5 text-[#FF6B00]" />
-                                {comp.phone || '—'}
-                              </div>
-                            </div>
-                            <div>
-                              <div className="text-[11px] font-medium text-slate-400">Site web</div>
-                              <div className="mt-0.5 flex items-center gap-1.5 font-medium">
-                                <Globe className="w-3.5 h-3.5 text-[#FF6B00]" />
-                                {comp.website ? (
-                                  <a
-                                    href={comp.website.startsWith('http') ? comp.website : `https://${comp.website}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="text-[#0B2240] hover:underline"
-                                  >
-                                    {comp.website}
-                                  </a>
-                                ) : (
-                                  <span className="text-slate-400">—</span>
-                                )}
-                              </div>
-                            </div>
-                            {getCompanyAddressLine(comp) && (
-                              <div>
-                                <div className="text-[11px] font-medium text-slate-400">Adresse</div>
-                                <div className="mt-0.5 flex items-center gap-1.5 font-medium text-[#0B2240]">
-                                  <MapPin className="w-3.5 h-3.5 shrink-0 text-[#FF6B00]" />
-                                  <a
-                                    href={getCompanyMapsUrl(comp)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="hover:underline"
-                                    title={`Itinéraire vers ${comp.name}`}
-                                  >
-                                    {getCompanyAddressLine(comp)}
-                                  </a>
-                                </div>
-                              </div>
-                            )}
-                            {comp.contact_person && (
-                              <div>
-                                <div className="text-[11px] font-medium text-slate-400">Contact</div>
-                                <div className="mt-0.5 font-medium text-[#0B2240]">{comp.contact_person}</div>
-                              </div>
-                            )}
-                          </div>
-                          {!comp.phone && !comp.website && (
-                            <p className="mt-3 text-xs text-slate-400">
-                              Pas de téléphone ni de site web dans le registre.
-                            </p>
-                          )}
-                          <CompanyEnrichmentPanel company={comp} opportunities={opportunities} onRefresh={onRefreshCompanies} />
-                          {comp.stock_status === 'no_stock_temporarily' && (
-                            <span className="mt-3 inline-block rounded bg-slate-200/70 px-1.5 py-0.5 text-[11px] text-slate-600">
-                              Pas de stock, pause de 30 jours
-                            </span>
-                          )}
-                        </div>
-                      )}
                     </li>
                   );
                 })}
@@ -1072,7 +793,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
               className="flex min-h-13 w-full items-center gap-3 px-5 py-4 text-left"
             >
               <Settings className="w-5 h-5 shrink-0 text-slate-400" />
-              <span className="font-heading text-base font-bold text-[#0B2240]">
+              <span className="font-heading text-base font-bold text-[#0F172A]">
                 Réglages de la recherche
               </span>
               <span className="ml-auto hidden text-[13px] text-slate-400 sm:block">
@@ -1094,7 +815,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                 <button
                   type="button"
                   onClick={handleSelectAllCantons}
-                  className="mt-3 h-9 rounded-lg border border-orange-200 bg-orange-50 px-3 text-xs font-medium text-[#C44F00] transition-colors hover:bg-orange-100"
+                  className="mt-3 h-9 rounded-lg border border-orange-200 bg-orange-50 px-3 text-xs font-medium text-[#9A3412] transition-colors hover:bg-orange-100"
                 >
                   Activer les 26 cantons
                 </button>
@@ -1110,8 +831,8 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                         title={`${canton.name} (${canton.code})`}
                         className={`inline-flex min-w-12 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-bold transition-colors ${
                           isActive
-                            ? 'border-[#0B2240] bg-[#0B2240] text-white'
-                            : 'border-slate-200 bg-white text-slate-400 hover:border-[#0B2240] hover:text-[#0B2240]'
+                            ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                            : 'border-slate-200 bg-white text-slate-400 hover:border-[#0F172A] hover:text-[#0F172A]'
                         }`}
                       >
                         <CantonIcon code={canton.code} size={20} />
@@ -1123,12 +844,12 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
 
                 <div className="mt-6 max-w-md">
                   <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-sm font-medium text-[#0B2240]">
+                    <span className="flex items-center gap-2 text-sm font-medium text-[#0F172A]">
                       <Sliders className="w-4 h-4 text-slate-400" />
                       Rythme quotidien
                     </span>
                     <span className="text-sm text-slate-500">
-                      <b className="text-lg text-[#FF6B00]">{dailyPace}</b> e-mails / jour
+                      <b className="text-lg text-[#EA580C]">{dailyPace}</b> e-mails / jour
                     </span>
                   </div>
                   <input
@@ -1140,7 +861,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     onChange={(e) =>
                       void handlePaceChange(DAILY_PACE_OPTIONS[Number(e.target.value)].value)
                     }
-                    className="mt-3 w-full cursor-pointer accent-[#FF6B00]"
+                    className="mt-3 w-full cursor-pointer accent-[#EA580C]"
                     aria-label="Rythme quotidien d’envoi"
                   />
                   <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
@@ -1149,7 +870,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                         key={opt.value}
                         className={
                           i === closestPaceIndex(dailyPace)
-                            ? 'font-bold text-[#0B2240]'
+                            ? 'font-bold text-[#0F172A]'
                             : undefined
                         }
                       >
@@ -1167,6 +888,18 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
         </>
       )}
 
+      {detailCompany && (
+        <CompanyDetail
+          company={detailCompany}
+          opportunities={opportunities}
+          onClose={() => setDetailCompanyId(null)}
+          onEdit={(c) => setEditingCompany(c)}
+          onDelete={(c) => setCompanyToDelete(c)}
+          onRefresh={onRefreshCompanies}
+          onExpandLogo={(company, src) => setExpandedLogo({ company, src })}
+        />
+      )}
+
       {/* EXPANDED COMPANY LOGO */}
       {expandedLogo && (
         <div
@@ -1182,7 +915,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
           >
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <h3 className="truncate font-heading text-lg font-medium text-[#0B2240]">
+                <h3 className="truncate font-heading text-lg font-medium text-[#0F172A]">
                   {expandedLogo.company.name}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
@@ -1215,9 +948,9 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                 }
                 target="_blank"
                 rel="noreferrer"
-                className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#0B2240] hover:underline"
+                className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#0F172A] hover:underline"
               >
-                <Globe className="w-3.5 h-3.5 text-[#FF6B00]" />
+                <Globe className="w-3.5 h-3.5 text-[#EA580C]" />
                 {expandedLogo.company.website}
               </a>
             )}
@@ -1231,11 +964,11 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
           <div className="max-h-[90vh] w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-7">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
-                <h3 className="font-heading text-lg font-medium text-[#0B2240]">
+                <h3 className="font-heading text-lg font-medium text-[#0F172A]">
                   Ajouter une société de chantier
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Laissez le courriel vide si vous avez seulement un téléphone. Jimy écrit uniquement aux adresses vérifiées.
+                  Laissez le courriel vide si vous avez seulement un téléphone. Jimmy écrit uniquement aux adresses vérifiées.
                 </p>
               </div>
               <button
@@ -1259,7 +992,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     value={newCompName}
                     onChange={(e) => setNewCompName(e.target.value)}
                     placeholder="Ex. Kibag Bauleistungen AG"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-[#0B2240] focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                   />
                 </div>
                 <div>
@@ -1271,7 +1004,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     value={newCompContactPerson}
                     onChange={(e) => setNewCompContactPerson(e.target.value)}
                     placeholder="Ex. Thomas Müller, responsable du dépôt"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-[#0B2240] focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                   />
                 </div>
               </div>
@@ -1286,7 +1019,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     value={newCompEmail}
                     onChange={(e) => setNewCompEmail(e.target.value)}
                     placeholder="werkstatt@contractor.ch"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0B2240] focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                   />
                 </div>
                 <div>
@@ -1298,7 +1031,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     value={newCompPhone}
                     onChange={(e) => setNewCompPhone(e.target.value)}
                     placeholder="+41 44 123 45 67"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0B2240] focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                   />
                 </div>
               </div>
@@ -1311,7 +1044,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                   <select
                     value={newCompCanton}
                     onChange={(e) => setNewCompCanton(e.target.value)}
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-sm font-medium text-[#0B2240] focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                   >
                     {ALL_SWISS_CANTONS.map((c) => (
                       <option key={c.code} value={c.code}>
@@ -1329,7 +1062,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     value={newCompPostalCode}
                     onChange={(e) => setNewCompPostalCode(e.target.value)}
                     placeholder="8000"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-sm text-[#0B2240] focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-sm text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                   />
                 </div>
                 <div>
@@ -1341,7 +1074,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     value={newCompCity}
                     onChange={(e) => setNewCompCity(e.target.value)}
                     placeholder="Zürich"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-sm text-[#0B2240] focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-sm text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                   />
                 </div>
               </div>
@@ -1354,7 +1087,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                   <select
                     value={newCompIndustry}
                     onChange={(e) => setNewCompIndustry(e.target.value)}
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-sm font-medium text-[#0B2240] focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                   >
                     <option value="civil_engineering">Génie civil</option>
                     <option value="tiefbau">Terrassement</option>
@@ -1371,7 +1104,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     value={newCompNotes}
                     onChange={(e) => setNewCompNotes(e.target.value)}
                     placeholder="Taille du parc, machines utilisées…"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-sm text-[#0B2240] focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-sm text-[#0F172A] focus:outline-none focus:border-[#EA580C]"
                   />
                 </div>
               </div>
@@ -1379,7 +1112,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
               <button
                 type="submit"
                 disabled={isSavingComp}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0B2240] text-sm font-medium text-white transition-colors hover:bg-[#173863] disabled:opacity-50"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F172A] text-sm font-medium text-white transition-colors hover:bg-[#1E293B] disabled:opacity-50"
               >
                 <Plus className="w-4 h-4" />
                 <span>{isSavingComp ? 'Enregistrement...' : 'Enregistrer la société'}</span>
@@ -1395,7 +1128,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
           <div className="max-h-[90vh] w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-7">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
-                <h3 className="font-heading text-lg font-medium text-[#0B2240]">
+                <h3 className="font-heading text-lg font-medium text-[#0F172A]">
                   Modifier la société
                 </h3>
                 <p className="text-xs text-slate-500">
@@ -1424,7 +1157,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     onChange={(e) =>
                       setEditingCompany({ ...editingCompany, name: e.target.value })
                     }
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-[#0F172A]"
                   />
                 </div>
                 <div>
@@ -1440,7 +1173,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                         contact_person: e.target.value,
                       })
                     }
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-[#0F172A]"
                   />
                 </div>
               </div>
@@ -1462,7 +1195,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                         ),
                       })
                     }
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0F172A]"
                   />
                 </div>
                 <div>
@@ -1475,7 +1208,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     onChange={(e) =>
                       setEditingCompany({ ...editingCompany, phone: e.target.value })
                     }
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0F172A]"
                   />
                 </div>
               </div>
@@ -1490,7 +1223,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     onChange={(e) =>
                       setEditingCompany({ ...editingCompany, canton: e.target.value })
                     }
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-sm font-medium text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-sm font-medium text-[#0F172A]"
                   >
                     {ALL_SWISS_CANTONS.map((c) => (
                       <option key={c.code} value={c.code}>
@@ -1509,7 +1242,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     onChange={(e) =>
                       setEditingCompany({ ...editingCompany, city: e.target.value })
                     }
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-sm text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-sm text-[#0F172A]"
                   />
                 </div>
                 <div>
@@ -1522,7 +1255,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                     onChange={(e) =>
                       setEditingCompany({ ...editingCompany, postal_code: e.target.value })
                     }
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-sm text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-sm text-[#0F172A]"
                   />
                 </div>
               </div>
@@ -1540,7 +1273,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                         language: e.target.value as 'de' | 'fr' | 'it',
                       })
                     }
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-sm font-medium text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-sm font-medium text-[#0F172A]"
                   >
                     <option value="de">Allemand (DE)</option>
                     <option value="fr">Français (FR)</option>
@@ -1559,7 +1292,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                         stock_status: e.target.value as any,
                       })
                     }
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-sm font-medium text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-sm font-medium text-[#0F172A]"
                   >
                     <option value="unknown">Inconnu</option>
                     <option value="has_stock">Stock disponible</option>
@@ -1580,7 +1313,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                         verified_email: e.target.checked,
                       })
                     }
-                    className="rounded border-slate-300 text-[#FF6B00]"
+                    className="rounded border-slate-300 text-[#EA580C]"
                   />
                   <span className="font-medium text-slate-700">
                     Courriel vérifié pour les envois automatiques
@@ -1615,7 +1348,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                       setEditingCompany({ ...editingCompany, website: e.target.value })
                     }
                     placeholder="https://entreprise.ch"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0F172A]"
                   />
                 </div>
                 <div>
@@ -1629,7 +1362,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                       setEditingCompany({ ...editingCompany, logo_url: e.target.value })
                     }
                     placeholder="https://entreprise.ch/logo.png"
-                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0B2240]"
+                    className="w-full h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 font-mono text-sm text-[#0F172A]"
                   />
                 </div>
               </div>
@@ -1642,14 +1375,14 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                   onChange={(e) =>
                     setEditingCompany({ ...editingCompany, notes: e.target.value })
                   }
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-[#0B2240]"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-[#0F172A]"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={isUpdatingComp}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0B2240] text-sm font-medium text-white transition-colors hover:bg-[#16365C]"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F172A] text-sm font-medium text-white transition-colors hover:bg-[#16365C]"
               >
                 <Check className="w-4 h-4" />
                 <span>{isUpdatingComp ? 'Enregistrement...' : 'Enregistrer les changements'}</span>
@@ -1665,7 +1398,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
           <div className="w-full max-w-xl space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-7">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
-                <h3 className="font-heading text-lg font-medium text-[#0B2240]">
+                <h3 className="font-heading text-lg font-medium text-[#0F172A]">
                   Importer ou exporter les sociétés vérifiées
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -1683,7 +1416,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
 
             <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
               <div>
-                <strong className="block text-[#0B2240]">Exporter le répertoire actuel</strong>
+                <strong className="block text-[#0F172A]">Exporter le répertoire actuel</strong>
                 <span className="text-slate-500">
                   CSV protégé avec {companies.length} fiche{companies.length === 1 ? '' : 's'} société
                 </span>
@@ -1692,7 +1425,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                 href="/api/companies/export-csv"
                 download
                 onClick={() => showToast('Le fichier CSV a été téléchargé.')}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B2240] px-4 text-xs font-medium text-white hover:bg-[#16365C]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0F172A] px-4 text-xs font-medium text-white hover:bg-[#16365C]"
               >
                 <Download className="w-3.5 h-3.5" />
               <span>Télécharger CSV</span>
@@ -1725,13 +1458,13 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                 placeholder={
                   'name,email,canton,phone,contact_person,city,language\nKibag AG,werkstatt@kibag.ch,ZH,+41 44 987 65 43,Hans Meier,Zürich,de'
                 }
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-mono text-xs text-[#0B2240] focus:border-[#FF6B00] focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 font-mono text-xs text-[#0F172A] focus:border-[#EA580C] focus:outline-none"
               />
 
               <button
                 type="submit"
                 disabled={isImportingCsv}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0B2240] text-sm font-medium text-white transition-colors hover:bg-[#173863] disabled:opacity-50"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F172A] text-sm font-medium text-white transition-colors hover:bg-[#1E293B] disabled:opacity-50"
               >
                 <Upload className="w-4 h-4" />
                 <span>{isImportingCsv ? 'Importation…' : 'Importer les sociétés'}</span>
@@ -1747,7 +1480,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
           <div className="max-h-[90vh] w-full max-w-xl space-y-5 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-7">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
-                <h3 className="font-heading text-lg font-medium text-[#0B2240]">
+                <h3 className="font-heading text-lg font-medium text-[#0F172A]">
                   Liste permanente des refus
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -1772,14 +1505,14 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                 value={newSuppEmail}
                 onChange={(e) => setNewSuppEmail(e.target.value)}
                 placeholder="email@contractor.ch"
-                className="h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-xs text-[#0B2240]"
+                className="h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-xs text-[#0F172A]"
               />
               <input
                 type="text"
                 value={newSuppDomain}
                 onChange={(e) => setNewSuppDomain(e.target.value)}
                 placeholder="ou domaine.ch"
-                className="h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-xs text-[#0B2240]"
+                className="h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 font-mono text-xs text-[#0F172A]"
               />
               <button
                 type="submit"
@@ -1803,7 +1536,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                       className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs"
                     >
                       <div>
-                        <span className="font-mono font-semibold text-[#0B2240]">
+                        <span className="font-mono font-semibold text-[#0F172A]">
                           {s.email || `@${s.domain}`}
                         </span>
                         <span className="ml-2 px-2 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-semibold">
@@ -1836,7 +1569,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                   <Trash2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-heading text-lg font-medium text-[#0B2240]">
+                  <h3 className="font-heading text-lg font-medium text-[#0F172A]">
                     Retirer cette société ?
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -1855,7 +1588,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
             </div>
 
             <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
-              <div className="text-sm font-medium text-[#0B2240]">
+              <div className="text-sm font-medium text-[#0F172A]">
                 {companyToDelete.name}
               </div>
               <div className="text-slate-600 font-mono">
@@ -1868,7 +1601,7 @@ export const TargetsScreen: React.FC<TargetsScreenProps> = ({
                 type="button"
                 onClick={() => setCompanyToDelete(null)}
                 disabled={isDeletingComp}
-                className="h-11 flex-1 rounded-lg border border-slate-200 bg-white text-xs font-medium text-[#0B2240] transition-colors hover:bg-slate-50 sm:text-sm"
+                className="h-11 flex-1 rounded-lg border border-slate-200 bg-white text-xs font-medium text-[#0F172A] transition-colors hover:bg-slate-50 sm:text-sm"
               >
                 Annuler
               </button>

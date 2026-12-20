@@ -7,20 +7,20 @@
 @import "./themes/jimy/jimy.css";
 
 @theme inline {
-  --color-brand-orange: #FF6B00;
-  --color-brand-orange-hover: #E05E00;
+  --color-brand-orange: #EA580C;
+  --color-brand-orange-hover: #C2410C;
   --color-brand-orange-light: #FFF4ED;
-  --color-brand-navy: #0B2240;
-  --color-brand-navy-dark: #061529;
-  --color-brand-navy-light: #173863;
+  --color-brand-navy: #0F172A;
+  --color-brand-navy-dark: #020617;
+  --color-brand-navy-light: #1E293B;
   --color-google-blue: #1A73E8;
   --color-google-blue-light: #E8F0FE;
-  --color-surface-canvas: #F0F4F9;
+  --color-surface-canvas: #F8FAFC;
   --color-surface-card: #FFFFFF;
   --color-surface-tonal: #F8FAFC;
-  --color-status-active: #059669;
+  --color-status-active: #15803D;
   --color-status-active-light: #ECFDF5;
-  --color-text-primary: #0B2240;
+  --color-text-primary: #0F172A;
   --color-text-secondary: #475569;
   --color-border-line: #E2E8F0;
   --font-heading: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -37,8 +37,8 @@
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #F0F4F9;
-    color: #0B2240;
+    background-color: #F8FAFC;
+    color: #0F172A;
   }
 }
 
@@ -61,3 +61,20 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Unslop (Gemini style, Dec 2026) design tokens.
+   bg #F8FAFC · surface #FFFFFF · border #E2E8F0 · navy #0F172A
+   secondary #475569 · muted #94A3B8 · orange #EA580C · green #15803D
+   Radius: cards 12px, buttons/inputs 10px, tags 6px.
+   rounded-full is reserved for dots and circular icon buttons. */
+:root {
+  --unslop-bg: #F8FAFC;
+  --unslop-surface: #FFFFFF;
+  --unslop-border: #E2E8F0;
+  --unslop-navy: #0F172A;
+  --unslop-secondary: #475569;
+  --unslop-muted: #94A3B8;
+  --unslop-orange: #EA580C;
+  --unslop-green: #15803D;
+}
+input, select, textarea { font-size: 16px; }

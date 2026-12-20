@@ -24,7 +24,7 @@ export const CantonIcon: React.FC<{ code: string; size?: number }> = ({
       <span
         aria-hidden="true"
         title={`Canton ${upper}`}
-        className="inline-flex shrink-0 items-center justify-center rounded-[4px] bg-[#0B2240] font-mono font-bold text-white"
+        className="inline-flex shrink-0 items-center justify-center rounded-[4px] bg-[#0F172A] font-mono font-bold text-white"
         style={{
           width: size,
           height: size,
