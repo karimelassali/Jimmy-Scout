@@ -117,7 +117,9 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({ onNavigate }) => {
             ['accueil', 'Accueil'],
             ['dossiers', 'Dossiers'],
             ['envoyes', 'Envoyés'],
-            ['regions', 'Régions'],
+            ['regions', 'Entreprises'],
+            ['affaires', 'Affaires'],
+            ['plus', 'Plus'],
             ['scanner', 'Scanner'],
             ['reglages', 'Réglages'],
             ['routine', 'Routine simple'],
@@ -227,16 +229,48 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({ onNavigate }) => {
           <Screenshot src="/assets/guide/live/regions.png" alt="Exemple d'écran Régions de JimiScout" caption="Exemple d'écran — les chiffres et les noms peuvent différer de votre écran actuel." onOpen={setLargeImage} />
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700"><MapPin className="h-4 w-4" /> Écran 4</div>
-            <h2 className="mt-3 font-heading text-3xl font-bold text-[#0B2240]">Régions : choisir qui contacter</h2>
-            <p className="mt-3 leading-7 text-slate-600">Jimy ne contacte que les sociétés dans les cantons actifs.</p>
+            <h2 className="mt-3 font-heading text-3xl font-bold text-[#0B2240]">Entreprises : qui appeler en premier</h2>
+            <p className="mt-3 leading-7 text-slate-600">C'est l'ancien écran Régions, devenu l'onglet Entreprises. Chaque société a un logo (touchez-le pour l'agrandir), un score 🎯 de probabilité de vendre, un bouton vert Appeler et un bouton orange Itinéraire vers son adresse exacte. Le tri « Meilleurs scores » met les meilleures sociétés en haut ; la carte montre les prospects en orange et les signaux de vente en rouge.</p>
             <div className="mt-6 space-y-3">
               <SimplePoint title="Cantons actifs">Cliquez sur un canton pour l’ajouter ou le retirer.</SimplePoint>
               <SimplePoint title="Limite du jour">Le maximum total de courriels, relances comprises.</SimplePoint>
               <SimplePoint title="Sociétés prêtes">Adresse vérifiée, pas bloquée et pas contactée récemment.</SimplePoint>
               <SimplePoint title="Ajouter ou importer">Ajoutez une société à la main ou importez un fichier CSV.</SimplePoint>
+              <SimplePoint title="Fiche société">Ouvrez une société : détail du score, horaires d'ouverture, téléphone, Parc machines détecté (machines vues sur leur site, avec preuve), photos, et le décideur à demander (directeur, chef d'atelier…).</SimplePoint>
+              <SimplePoint title="Après l'appel">Enregistrez le résultat en un toucher (intéressé, rappeler, pas intéressé, pas de réponse, machine disponible), une note et une date de rappel — le rappel apparaît sur Accueil.</SimplePoint>
+              <SimplePoint title="Enrichir">Remplit téléphone, horaires et machines pour les sociétés incomplètes.</SimplePoint>
             </div>
-            <button type="button" onClick={() => onNavigate('targets')} className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#FF6B00]">Gérer les régions <ArrowRight className="h-4 w-4" /></button>
+            <button type="button" onClick={() => onNavigate('targets')} className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#FF6B00]">Ouvrir les entreprises <ArrowRight className="h-4 w-4" /></button>
           </div>
+        </div>
+      </section>
+
+
+      <section id="affaires" className="scroll-mt-36 border-t border-slate-200 py-12">
+        <div className="max-w-3xl">
+          <div className="text-xs font-bold uppercase tracking-[0.18em] text-[#FF6B00]">Nouveau</div>
+          <h2 className="mt-3 font-heading text-3xl font-bold text-[#0B2240]">Affaires : les machines à vendre</h2>
+          <p className="mt-3 leading-7 text-slate-600">L'onglet Affaires regroupe le Radar des occasions, les dossiers, le calculateur de profit et les prix du marché.</p>
+          <div className="mt-6 space-y-3">
+            <SimplePoint title="Radar des occasions">Jimmy trouve des vendeurs, pas seulement des sociétés : machines à vendre (signal le plus chaud) ou renouvellement de parc. « Voir l'annonce » ouvre la preuve ; triez avec Vu, Contacté ou Ignorer.</SimplePoint>
+            <SimplePoint title="Calculateur de profit">Prix d'achat + transport + réparations + export, comparés au prix de revente : profit net et marge avant d'acheter. Le calcul peut être attaché à un dossier.</SimplePoint>
+            <SimplePoint title="Prix du marché">Médiane et fourchette des annonces comparables. Ce sont des prix demandés, pas des prix de vente réels.</SimplePoint>
+            <SimplePoint title="Portail vendeur">Page publique FR/DE/IT « Proposez votre machine en 60 secondes », sans compte : un vendeur dépose sa machine, un dossier est créé et Mimo reçoit une alerte Telegram.</SimplePoint>
+          </div>
+          <button type="button" onClick={() => onNavigate('affaires')} className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#FF6B00]">Ouvrir les affaires <ArrowRight className="h-4 w-4" /></button>
+        </div>
+      </section>
+
+      <section id="plus" className="scroll-mt-36 border-t border-slate-200 py-12">
+        <div className="max-w-3xl">
+          <div className="text-xs font-bold uppercase tracking-[0.18em] text-[#FF6B00]">Nouvelle navigation</div>
+          <h2 className="mt-3 font-heading text-3xl font-bold text-[#0B2240]">Plus : tout le reste, au même endroit</h2>
+          <p className="mt-3 leading-7 text-slate-600">Il n'y a plus que 4 onglets en bas : Accueil, Entreprises, Affaires et Plus. Rien n'a été supprimé : Dossiers, Envoyés, Scanner, Zefix, Réglages, Guide et le portail vendeur vivent dans Plus.</p>
+          <div className="mt-6 space-y-3">
+            <SimplePoint title="Accueil">État de Jimmy, rappels d'appels dus, et deux interrupteurs séparés : Chasse Monty et Recherche interne. L'envoi automatique d'emails reste en pause tant que Karim ne le réactive pas.</SimplePoint>
+            <SimplePoint title="Assistant Jimmy">Posez vos questions à Jimmy dans le chat : il connaît la nouvelle interface et vous dit où trouver chaque chose.</SimplePoint>
+          </div>
+          <button type="button" onClick={() => onNavigate('plus')} className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#FF6B00]">Ouvrir Plus <ArrowRight className="h-4 w-4" /></button>
         </div>
       </section>
 
@@ -299,7 +333,8 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({ onNavigate }) => {
           <div className="mt-7 grid gap-3 md:grid-cols-2">
             {[
               ['1', 'Ouvrez Accueil', 'Regardez si Jimy est actif ou en pause.'],
-              ['2', 'Ouvrez Dossiers', 'Commencez par les meilleurs scores.'],
+              ['2', 'Ouvrez Affaires', 'Radar des occasions : les machines à vendre, puis les dossiers.'],
+              ['2b', 'Ouvrez Entreprises', 'Triez par Meilleurs scores et appelez avec le bouton vert Appeler.'],
               ['3', 'Appelez le vendeur', 'Confirmez l’état, les heures, le prix et les documents.'],
               ['4', 'Changez l’étape', 'Notez visite, négociation, achat ou refus.'],
               ['5', 'Laissez une note', 'Écrivez la prochaine action et sa date.'],
