@@ -13,7 +13,7 @@ import {
   DiscoveryStats,
   OutboundLog,
   SuppressionEntry,
-  WatchlistRule,
+  WatchlistRule, Opportunity, MarketListing, CompanyCallLog,
 } from '@/packages/types/src/database.ts';
 import { EquipmentRecord, InboundLead } from '@/packages/types/src/lead.ts';
 import { parsePriceString } from '@/packages/types/src/swiss.ts';
@@ -168,6 +168,9 @@ export interface PersistedState {
   agent_actions: AgentAction[];
   watchlists: WatchlistRule[];
   push_subscriptions: StoredPushSubscription[];
+  opportunities: Opportunity[];
+  market_listings: MarketListing[];
+  callback_reminders_sent?: Record<string,string>;
 }
 
 export interface StoredPushSubscription {
@@ -254,7 +257,7 @@ export class SupabaseDataService {
       discovery: {},
       agent_actions: [],
       watchlists: [],
-      push_subscriptions: [],
+      push_subscriptions: [], opportunities: [], market_listings: [], callback_reminders_sent: {},
     };
     this.stateLoadPromise = null;
     this.stateLoadFailed = false;
@@ -269,6 +272,8 @@ export class SupabaseDataService {
       id: '00000000-0000-4000-8000-000000000001',
       is_active: false,
       discovery_active: true,
+      agent_discovery_active: true,
+      internal_discovery_active: true,
       outreach_active: true,
       discovery_daily_limit: 25,
       discovery_interval_minutes: 120,
@@ -439,6 +444,9 @@ export class SupabaseDataService {
             (item: any) => item?.endpoint && item?.keys?.p256dh && item?.keys?.auth
           )
         : [],
+      opportunities: Array.isArray(parsed.opportunities) ? parsed.opportunities : [],
+      market_listings: Array.isArray(parsed.market_listings) ? parsed.market_listings : [],
+      callback_reminders_sent: parsed.callback_reminders_sent && typeof parsed.callback_reminders_sent==='object' ? parsed.callback_reminders_sent : {},
     };
   }
 
@@ -466,7 +474,7 @@ export class SupabaseDataService {
         discovery: {},
         agent_actions: [],
         watchlists: [],
-        push_subscriptions: [],
+        push_subscriptions: [], opportunities: [], market_listings: [], callback_reminders_sent: {},
       };
 
       if (!this.client) {
@@ -579,7 +587,8 @@ export class SupabaseDataService {
     action: string,
     entity_type: AuditLogEntry['entity_type'],
     details: string,
-    entity_id?: string | null
+    entity_id?: string | null,
+    actor?: string | null
   ): Promise<AuditLogEntry> {
     const state = await this.ensureStorageState();
     const entry: AuditLogEntry = {
@@ -587,6 +596,7 @@ export class SupabaseDataService {
       action,
       entity_type,
       entity_id: entity_id || null,
+      actor: actor || null,
       details,
       created_at: new Date().toISOString(),
     };
@@ -616,7 +626,10 @@ export class SupabaseDataService {
         .maybeSingle();
 
       if (!error && data) {
-        state.settings = { ...state.settings, ...(data as AgentSettings) };
+        const sqlSettings = data as AgentSettings;
+        state.settings = { ...state.settings, ...sqlSettings,
+          agent_discovery_active: sqlSettings.agent_discovery_active ?? state.settings.agent_discovery_active ?? sqlSettings.discovery_active,
+          internal_discovery_active: sqlSettings.internal_discovery_active ?? state.settings.internal_discovery_active ?? sqlSettings.discovery_active };
         return state.settings;
       }
     }
@@ -922,6 +935,16 @@ export class SupabaseDataService {
             source_id: sqlComp.source_id ?? localComp?.source_id ?? null,
             website: sqlComp.website ?? localComp?.website ?? null,
             logo_url: sqlComp.logo_url ?? localComp?.logo_url ?? null,
+            phone: sqlComp.phone ?? localComp?.phone ?? null,
+            phone_source_url: (sqlComp as any).phone_source_url ?? localComp?.phone_source_url ?? null,
+            opening_hours: (sqlComp as any).opening_hours ?? localComp?.opening_hours ?? null,
+            call_logs: localComp?.call_logs?.length ? localComp.call_logs : ((sqlComp as any).call_logs || []),
+            fleet: localComp?.fleet?.length ? localComp.fleet : ((sqlComp as any).fleet || []),
+            gallery: localComp?.gallery?.length ? localComp.gallery : ((sqlComp as any).gallery || []),
+            contacts: localComp?.contacts?.length ? localComp.contacts : ((sqlComp as any).contacts || []),
+            latitude: (sqlComp as any).latitude ?? localComp?.latitude ?? null,
+            longitude: (sqlComp as any).longitude ?? localComp?.longitude ?? null,
+            enrichment_checked_at: localComp?.enrichment_checked_at ?? null,
             email_source_url:
               sqlComp.email_source_url ?? localComp?.email_source_url ?? null,
             discovered_at: sqlComp.discovered_at ?? localComp?.discovered_at ?? null,
@@ -1050,6 +1073,15 @@ export class SupabaseDataService {
       source_id: company.source_id?.trim() ?? existing?.source_id ?? null,
       website: company.website?.trim() ?? existing?.website ?? null,
       logo_url: company.logo_url?.trim() ?? existing?.logo_url ?? null,
+      phone_source_url: company.phone_source_url ?? existing?.phone_source_url ?? null,
+      opening_hours: company.opening_hours ?? existing?.opening_hours ?? null,
+      call_logs: company.call_logs?.length ? company.call_logs : (existing?.call_logs || []),
+      fleet: company.fleet?.length ? company.fleet : (existing?.fleet || []),
+      gallery: company.gallery?.length ? company.gallery : (existing?.gallery || []),
+      contacts: company.contacts?.length ? company.contacts : (existing?.contacts || []),
+      latitude: company.latitude ?? existing?.latitude ?? null,
+      longitude: company.longitude ?? existing?.longitude ?? null,
+      enrichment_checked_at: company.enrichment_checked_at ?? existing?.enrichment_checked_at ?? null,
       email_source_url:
         company.email_source_url?.trim() ?? existing?.email_source_url ?? null,
       discovered_at: company.discovered_at ?? existing?.discovered_at ?? null,
@@ -2273,6 +2305,36 @@ export class SupabaseDataService {
   /**
    * Explicit reconciliation procedure to sync fallback Storage records into Supabase SQL tables.
    */
+
+  async addCompanyCallLog(companyId: string, log: Omit<CompanyCallLog,'id'|'called_at'> & {called_at?:string}): Promise<Company|null> {
+    const company=(await this.getCompanies()).find(c=>c.id===companyId); if(!company) return null;
+    const entry: CompanyCallLog={...log,id:crypto.randomUUID(),called_at:log.called_at||new Date().toISOString()};
+    return this.updateCompany(companyId,{call_logs:[entry,...(company.call_logs||[])].slice(0,100)});
+  }
+  async getOpportunities(): Promise<Opportunity[]> { const s=await this.ensureStorageState(); return s.opportunities||[]; }
+  async addOpportunity(opp: Opportunity): Promise<{opportunity:Opportunity;created:boolean}> {
+    const s=await this.ensureStorageState(); s.opportunities=s.opportunities||[];
+    const key=(o:Opportunity)=>`${o.company_name.toLowerCase()}|${o.machine.toLowerCase()}|${o.source_url.toLowerCase()}`;
+    const existing=s.opportunities.find(o=>key(o)===key(opp));
+    if(existing) return {opportunity:existing,created:false};
+    const record={...opp,id:opp.id||crypto.randomUUID()}; s.opportunities.unshift(record); await this.saveStorageState(s);
+    return {opportunity:record,created:true};
+  }
+  async updateOpportunity(id:string,patch:Partial<Opportunity>): Promise<Opportunity|null> {
+    const s=await this.ensureStorageState(); const i=(s.opportunities||[]).findIndex(o=>o.id===id); if(i<0) return null;
+    s.opportunities[i]={...s.opportunities[i],...patch,id}; await this.saveStorageState(s); return s.opportunities[i];
+  }
+  async getMarketListings(): Promise<MarketListing[]> { const s=await this.ensureStorageState(); return s.market_listings||[]; }
+  async addMarketListing(listing: MarketListing): Promise<MarketListing> {
+    const s=await this.ensureStorageState(); s.market_listings=s.market_listings||[];
+    const record={...listing,id:listing.id||crypto.randomUUID(),created_at:listing.created_at||new Date().toISOString()};
+    s.market_listings.unshift(record); await this.saveStorageState(s); return record;
+  }
+  async markCallbackReminderSent(key:string): Promise<boolean> {
+    const s=await this.ensureStorageState(); s.callback_reminders_sent=s.callback_reminders_sent||{};
+    if(s.callback_reminders_sent[key]) return false; s.callback_reminders_sent[key]=new Date().toISOString();
+    await this.saveStorageState(s); return true;
+  }
   async reconcileFallbackToSql(): Promise<{
     sqlReady: boolean;
     companiesSynced: number;

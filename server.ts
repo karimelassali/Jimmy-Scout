@@ -56,6 +56,8 @@ import {
 } from './apps/worker/src/services/deal-intelligence.service.ts';
 import { webPushService } from './apps/worker/src/services/web-push.service.ts';
 import { normalizeCantonCode } from './packages/types/src/swiss.ts';
+import { normalizeSwissPhone, parseOpeningHours, profitCalculation, sanitizeContacts, sanitizeFleet, sanitizeGallery, sanitizeOpportunity, validCoordinates } from './packages/types/src/enrichment.ts';
+import { backfillCompanyEnrichment, maybeBackfillCompanyEnrichment, sendDueCallbackReminders } from './apps/worker/src/services/company-enrichment.service.ts';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env'), override: true });
 
@@ -105,6 +107,18 @@ function rateLimit(maxRequests: number, windowMs: number) {
 
 function getConfiguredAdminToken(): string {
   return (process.env.JIMISCOUT_ADMIN_TOKEN || process.env.ADMIN_API_TOKEN || '').trim();
+}
+/** Optional named admin tokens: JIMISCOUT_ADMIN_TOKENS="karim:token1,mimo:token2".
+    Purely additive — the shared token keeps working, nobody is locked out. */
+export function parseNamedAdminTokens(raw = process.env.JIMISCOUT_ADMIN_TOKENS || ''): Array<{name:string;token:string}> {
+  return raw.split(',').map(part=>{const i=part.indexOf(':');return i>0?{name:part.slice(0,i).trim().toLowerCase(),token:part.slice(i+1).trim()}:null;})
+    .filter((x):x is {name:string;token:string}=>Boolean(x?.name&&x.token));
+}
+export function adminActorForToken(provided: string): string | null {
+  if (!provided) return null;
+  if (getConfiguredAdminToken() && safeTimingEqual(provided, getConfiguredAdminToken())) return 'admin';
+  for (const entry of parseNamedAdminTokens()) if (safeTimingEqual(provided, entry.token)) return entry.name;
+  return null;
 }
 
 function safeTimingEqual(a: string, b: string): boolean {
@@ -177,14 +191,12 @@ function isRequestAuthenticated(req: express.Request): boolean {
       ? req.headers.authorization.slice(7).trim()
       : '');
 
-  if (headerToken && safeTimingEqual(headerToken, adminToken)) {
-    return true;
-  }
-
+  if (headerToken && adminActorForToken(headerToken)) return true;
   const cookies = parseCookies(req.headers.cookie);
-  const expectedCookie = computeSessionCookieValue(adminToken);
-  if (cookies.jimiscout_session && safeTimingEqual(cookies.jimiscout_session, expectedCookie)) {
-    return true;
+  if (cookies.jimiscout_session) {
+    for (const token of [adminToken, ...parseNamedAdminTokens().map(e=>e.token)]) {
+      if (token && safeTimingEqual(cookies.jimiscout_session, computeSessionCookieValue(token))) return true;
+    }
   }
 
   return false;
@@ -360,17 +372,17 @@ app.post('/api/auth/login', rateLimit(10, 60_000), (req, res) => {
   }
 
   const provided = String(req.body?.token || req.body?.password || '').trim();
-  if (!provided || !safeTimingEqual(provided, adminToken)) {
+  if (!provided || !adminActorForToken(provided)) {
     return res.status(401).json({ success: false, error: 'Code d’accès incorrect.' });
   }
 
-  const cookieVal = computeSessionCookieValue(adminToken);
+  const cookieVal = computeSessionCookieValue(provided);
   const secureFlag = isHttpsRequest(req) ? '; Secure' : '';
   res.setHeader(
     'Set-Cookie',
     `jimiscout_session=${cookieVal}; Path=/; HttpOnly; SameSite=Lax${secureFlag}; Max-Age=${60 * 60 * 24 * 30}`
   );
-  return res.json({ success: true, authenticated: true });
+  return res.json({ success: true, authenticated: true, actor: adminActorForToken(provided) });
 });
 
 app.post('/api/auth/logout', (req, res) => {
@@ -410,6 +422,9 @@ app.get('/api/health', async (_req, res) => {
       leads_count: leads.length,
       companies_count: companies.length,
       companies_with_logo_count: companies.filter((c) => c.logo_url).length,
+      companies_with_phone_count: companies.filter((c) => c.phone).length,
+      companies_with_fleet_count: companies.filter((c) => (c.fleet||[]).length).length,
+      companies_with_hours_count: companies.filter((c) => c.opening_hours).length,
       logs_count: logs.length,
       sql_ready: schemaCheck.sqlReady,
       storage_mode: supabaseDataService.getStorageMode(),
@@ -469,7 +484,8 @@ app.use('/api', (req, res, next) => {
     req.path === '/webhooks/imap' ||
     // Agent API routes carry their own scoped-token auth (requireAgentAuth);
     // the agent token is never accepted by admin routes.
-    req.path.startsWith('/agent/')
+    req.path.startsWith('/agent/') ||
+    req.path === '/seller-portal'
   ) {
     return next();
   }
@@ -500,6 +516,8 @@ app.get('/api/sql-migration', (_req, res) => {
     if (fs.existsSync(repairPath)) sqlParts.push(fs.readFileSync(repairPath, 'utf-8'));
     if (fs.existsSync(discoveryPath)) sqlParts.push(fs.readFileSync(discoveryPath, 'utf-8'));
     if (fs.existsSync(logoPath)) sqlParts.push(fs.readFileSync(logoPath, 'utf-8'));
+    const geminiPath = path.resolve(__dirname, 'supabase/migrations/20261220000000_gemini_upgrades.sql');
+    if (fs.existsSync(geminiPath)) sqlParts.push(fs.readFileSync(geminiPath, 'utf-8'));
     res.json({ sql: sqlParts.join('\n\n') });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to read SQL migration files' });
@@ -542,6 +560,8 @@ app.patch('/api/settings', async (req, res) => {
 
     if (typeof body.is_active === 'boolean') allowed.is_active = body.is_active;
     if (typeof body.discovery_active === 'boolean') allowed.discovery_active = body.discovery_active;
+    if (typeof body.agent_discovery_active === 'boolean') allowed.agent_discovery_active = body.agent_discovery_active;
+    if (typeof body.internal_discovery_active === 'boolean') allowed.internal_discovery_active = body.internal_discovery_active;
     if (typeof body.outreach_active === 'boolean') allowed.outreach_active = body.outreach_active;
     if (typeof body.discovery_daily_limit === 'number' && Number.isFinite(body.discovery_daily_limit)) {
       allowed.discovery_daily_limit = Math.max(1, Math.min(200, Math.round(body.discovery_daily_limit)));
@@ -848,6 +868,13 @@ app.patch('/api/leads/:id', async (req, res) => {
           ? Number(body.actual_purchase_value_chf)
           : null;
     }
+    if (body.profit_calculation && typeof body.profit_calculation === 'object') {
+      patch.profit_calculation = profitCalculation(body.profit_calculation);
+      patch.purchase_price_chf = patch.profit_calculation.purchase_chf;
+      patch.transport_cost_chf = patch.profit_calculation.transport_chf;
+      patch.estimated_resale_chf = patch.profit_calculation.resale_chf;
+      patch.estimated_margin_chf = patch.profit_calculation.net_profit_chf;
+    }
     if (Array.isArray(body.call_history)) patch.call_history = body.call_history;
     if (Array.isArray(body.machinery_detected)) patch.machinery_detected = body.machinery_detected;
     if (typeof body.contact_name === 'string') patch.contact_name = body.contact_name;
@@ -1023,6 +1050,7 @@ app.get('/api/companies', async (_req, res) => {
     // its logo gets scraped from its own website (throttled, non-blocking;
     // the next refresh shows the logos that landed).
     maybeBackfillMissingCompanyLogos();
+    maybeBackfillCompanyEnrichment();
     res.json(companies);
   } catch (err: any) {
     res.status(500).json({ error: err?.message });
@@ -1039,6 +1067,78 @@ app.post('/api/companies/backfill-logos', async (_req, res) => {
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Logo backfill failed' });
   }
+});
+
+app.post('/api/companies/backfill-enrichment', async (req, res) => {
+  try { res.json(await backfillCompanyEnrichment({ force: Boolean(req.body?.force), notify: true })); }
+  catch (err: any) { res.status(500).json({ error: err?.message || 'Enrichment backfill failed' }); }
+});
+app.post('/api/companies/:id/call-log', async (req, res) => {
+  try {
+    const outcomes = ['interested','callback','not_interested','no_answer','machine_available'];
+    if (!outcomes.includes(req.body?.outcome)) return res.status(400).json({ error: 'Résultat d’appel invalide.' });
+    const updated = await supabaseDataService.addCompanyCallLog(req.params.id, {
+      outcome: req.body.outcome,
+      note: req.body.note ? String(req.body.note).slice(0, 1000) : null,
+      callback_at: req.body.callback_at || null,
+      actor: adminActorForToken(String(req.headers['x-admin-token'] || '')) || 'admin',
+    });
+    if (!updated) return res.status(404).json({ error: 'Société introuvable.' });
+    res.status(201).json(updated);
+  } catch (err: any) { res.status(500).json({ error: err?.message }); }
+});
+app.get('/api/opportunities', async (_req, res) => { res.json(await supabaseDataService.getOpportunities()); });
+app.post('/api/opportunities', async (req, res) => {
+  const opp = sanitizeOpportunity(req.body);
+  if (!opp) return res.status(400).json({ error: 'Opportunité invalide (entreprise, machine et source requis).' });
+  const { opportunity, created } = await supabaseDataService.addOpportunity(opp);
+  if (created) await telegramService.sendOpportunityAlert(opportunity).catch(() => null);
+  res.status(created ? 201 : 200).json({ opportunity, created });
+});
+app.patch('/api/opportunities/:id', async (req, res) => {
+  const status = ['new','seen','contacted','dismissed','closed'].includes(req.body?.status) ? req.body.status : undefined;
+  const updated = await supabaseDataService.updateOpportunity(req.params.id, status ? { status } : {});
+  if (!updated) return res.status(404).json({ error: 'Opportunité introuvable.' });
+  res.json(updated);
+});
+app.get('/api/market-listings', async (_req, res) => { res.json(await supabaseDataService.getMarketListings()); });
+app.post('/api/market-listings', async (req, res) => {
+  const b = req.body || {};
+  if (!b.brand || !b.model || !(Number(b.asking_price_chf) > 0)) return res.status(400).json({ error: 'Marque, modèle et prix demandé requis.' });
+  const listing = await supabaseDataService.addMarketListing({
+    id: '', brand: String(b.brand).slice(0,60), model: String(b.model).slice(0,60),
+    year: Number(b.year) || null, hours: Number(b.hours) || null,
+    asking_price_chf: Number(b.asking_price_chf), location: b.location || null,
+    canton: b.canton ? String(b.canton).toUpperCase().slice(0,2) : null,
+    listed_at: b.listed_at || null, condition: b.condition || null,
+    source_url: b.source_url || null, created_at: new Date().toISOString(),
+  });
+  res.status(201).json(listing);
+});
+// Public seller portal: no account, honeypot + rate limit, creates a dossier.
+app.post('/api/seller-portal', rateLimit(5, 3600_000), async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (b.website_hp) return res.json({ ok: true }); // honeypot: silently drop bots
+    const machine = String(b.machine || '').trim().slice(0, 160);
+    const contact = String(b.contact || '').trim().slice(0, 160);
+    if (!machine || !contact) return res.status(400).json({ error: 'Machine et contact requis.' });
+    const photos = Array.isArray(b.photo_urls) ? b.photo_urls.filter((u:any)=>/^https?:\/\//.test(String(u))).slice(0,6) : [];
+    const lead = await supabaseDataService.createLead({
+      company_name: String(b.company || contact).slice(0,160),
+      canton: b.canton ? String(b.canton).toUpperCase().slice(0,2) : 'CH',
+      sender_email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) ? contact.toLowerCase() : 'seller-portal@jimyexport.ch',
+      raw_subject: `Portail vendeur: ${machine}`,
+      raw_body: [machine, b.hours?`Heures: ${b.hours}`:'', b.price?`Prix souhaité: ${b.price}`:'', `Contact: ${contact}`, b.message||''].filter(Boolean).join('\n'),
+      intent: 'HOT_LEAD', machinery_detected: [{ type: machine, make_model: machine, hours: Number(b.hours)||null, asking_price_amount: Number(b.price)||null, asking_price_currency: 'CHF' }],
+      contact_name: contact, contact_phone: normalizeSwissPhone(contact),
+      lead_status: 'new', ai_summary: `Machine proposée via le portail vendeur: ${machine}.`,
+      match_score: 90, equipment_fit_score: 90, needs_review: true,
+      seller_photos: photos, source: 'seller_portal',
+    } as any);
+    await telegramService.sendText(`🚜 <b>Machine proposée (portail vendeur)</b>\n${machine}\nContact: ${contact}`).catch(()=>null);
+    res.status(201).json({ ok: true, lead_id: lead.id });
+  } catch (err: any) { res.status(500).json({ error: err?.message }); }
 });
 
 app.post('/api/companies', async (req, res) => {
@@ -1081,7 +1181,7 @@ app.post('/api/companies', async (req, res) => {
       email: email ? String(email).trim().toLowerCase() : '',
       canton: cleanCanton,
       language: resolvedLang,
-      phone: phone ? String(phone).trim() : null,
+      phone: normalizeSwissPhone(phone) || (phone ? String(phone).trim() : null),
       domain: domain ? String(domain).trim() : null,
       industry: industry ? String(industry).trim() : 'civil_engineering',
       contact_person: contact_person ? String(contact_person).trim() : null,
@@ -1125,7 +1225,13 @@ app.patch('/api/companies/:id', async (req, res) => {
     if (body.language === 'de' || body.language === 'fr' || body.language === 'it') {
       patch.language = body.language;
     }
-    if ('phone' in body) patch.phone = body.phone ? String(body.phone).trim() : null;
+    if ('phone' in body) patch.phone = body.phone ? (normalizeSwissPhone(body.phone) || String(body.phone).trim()) : null;
+    if ('phone_source_url' in body) patch.phone_source_url = body.phone_source_url || null;
+    if ('opening_hours' in body) patch.opening_hours = body.opening_hours ? parseOpeningHours(body.opening_hours) : null;
+    if ('fleet' in body) patch.fleet = sanitizeFleet(body.fleet);
+    if ('gallery' in body) patch.gallery = sanitizeGallery(body.gallery);
+    if ('contacts' in body) patch.contacts = sanitizeContacts(body.contacts);
+    if ('latitude' in body || 'longitude' in body) { const g = validCoordinates(body.latitude, body.longitude); patch.latitude = g?.latitude ?? null; patch.longitude = g?.longitude ?? null; }
     if ('domain' in body) patch.domain = body.domain ? String(body.domain).trim() : null;
     if ('contact_person' in body) {
       patch.contact_person = body.contact_person ? String(body.contact_person).trim() : null;
@@ -2002,6 +2108,32 @@ app.post('/api/agent/candidates', rateLimit(5, 60_000), requireAgentAuth, async 
   }
 });
 
+app.post('/api/agent/opportunities', rateLimit(10, 60_000), requireAgentAuth, async (req, res) => {
+  const items = Array.isArray(req.body?.opportunities) ? req.body.opportunities.slice(0, 25) : [req.body];
+  const results = [];
+  for (const item of items) {
+    const opp = sanitizeOpportunity(item);
+    if (!opp) { results.push({ accepted: false, reason: 'invalid' }); continue; }
+    const { opportunity, created } = await supabaseDataService.addOpportunity(opp);
+    if (created) await telegramService.sendOpportunityAlert(opportunity).catch(() => null);
+    results.push({ accepted: true, created, id: opportunity.id });
+  }
+  res.json({ results });
+});
+app.post('/api/agent/market-listings', rateLimit(10, 60_000), requireAgentAuth, async (req, res) => {
+  const items = Array.isArray(req.body?.listings) ? req.body.listings.slice(0, 50) : [req.body];
+  let accepted = 0;
+  for (const b of items) {
+    if (!b?.brand || !b?.model || !(Number(b.asking_price_chf) > 0)) continue;
+    await supabaseDataService.addMarketListing({ id:'', brand:String(b.brand).slice(0,60), model:String(b.model).slice(0,60),
+      year:Number(b.year)||null, hours:Number(b.hours)||null, asking_price_chf:Number(b.asking_price_chf),
+      location:b.location||null, canton:b.canton?String(b.canton).toUpperCase().slice(0,2):null,
+      listed_at:b.listed_at||null, condition:b.condition||null, source_url:b.source_url||null, created_at:new Date().toISOString() });
+    accepted++;
+  }
+  res.json({ accepted });
+});
+
 app.post(
   '/api/agent/runs/:run_id/report',
   rateLimit(10, 60_000),
@@ -2114,6 +2246,8 @@ export async function startServer() {
     // Existing fetched companies get their logos too: scrape any missing
     // one from its own website shortly after boot (background, bounded).
     setTimeout(() => maybeBackfillMissingCompanyLogos(0), 15_000).unref?.();
+    setTimeout(() => maybeBackfillCompanyEnrichment(0), 45_000).unref?.();
+    setInterval(() => { void sendDueCallbackReminders().catch(() => null); }, 15 * 60_000).unref?.();
     imapService.startPolling(async (raw) => {
       console.log(`[Server:IMAP] Incoming message detected from ${raw.senderEmail}`);
       await inboundService.processInboundMessage({

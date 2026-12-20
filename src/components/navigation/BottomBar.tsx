@@ -1,7 +1,9 @@
 import React from 'react';
-import { Gauge, Inbox, MapPin, Camera, SlidersHorizontal, MailCheck, Landmark } from 'lucide-react';
+import { Gauge, Building2, Banknote, Menu } from 'lucide-react';
 
-export type TabId = 'control' | 'leads' | 'emails' | 'targets' | 'scanner' | 'persona' | 'guide' | 'zefix';
+export type TabId = 'control' | 'leads' | 'emails' | 'targets' | 'scanner' | 'persona' | 'guide' | 'zefix' | 'affaires' | 'plus' | 'portal';
+/** 4-tab grouping (Gemini, Dec 2026): every old screen stays reachable via Plus/Affaires. */
+export const TAB_GROUP: Record<TabId, TabId> = { control:'control', targets:'targets', affaires:'affaires', leads:'affaires', plus:'plus', emails:'plus', scanner:'plus', persona:'plus', guide:'plus', zefix:'plus', portal:'plus' };
 
 interface BottomBarProps {
   activeTab: TabId;
@@ -17,50 +19,16 @@ export const BottomBar: React.FC<BottomBarProps> = ({
   sentCount = 0,
 }) => {
   const tabs: Array<{ id: TabId; label: string; icon: React.ReactNode; badge?: number }> = [
-    {
-      id: 'control',
-      label: 'Accueil',
-      icon: <Gauge className="w-4 h-4 sm:w-5 sm:h-5" />,
-    },
-    {
-      id: 'leads',
-      label: 'Dossiers',
-      icon: <Inbox className="w-4 h-4 sm:w-5 sm:h-5" />,
-      badge: leadsCount,
-    },
-    {
-      id: 'emails',
-      label: 'Envoyés',
-      icon: <MailCheck className="w-4 h-4 sm:w-5 sm:h-5" />,
-      badge: sentCount,
-    },
-    {
-      id: 'targets',
-      label: 'Régions',
-      icon: <MapPin className="w-4 h-4 sm:w-5 sm:h-5" />,
-    },
-    {
-      id: 'scanner',
-      label: 'Scanner',
-      icon: <Camera className="w-4 h-4 sm:w-5 sm:h-5" />,
-    },
-    {
-      id: 'persona',
-      label: 'Réglages',
-      icon: <SlidersHorizontal className="w-4 h-4 sm:w-5 sm:h-5" />,
-    },
-    {
-      id: 'zefix',
-      label: 'Zefix',
-      icon: <Landmark className="w-4 h-4 sm:w-5 sm:h-5" />,
-    },
+    { id: 'control', label: 'Accueil', icon: <Gauge className="w-5 h-5" /> },
+    { id: 'targets', label: 'Entreprises', icon: <Building2 className="w-5 h-5" /> },
+    { id: 'affaires', label: 'Affaires', icon: <Banknote className="w-5 h-5" />, badge: leadsCount },
+    { id: 'plus', label: 'Plus', icon: <Menu className="w-5 h-5" />, badge: sentCount },
   ];
-
   return (
     <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe bg-white/95 backdrop-blur-md border-t border-slate-200">
-      <div className="grid grid-cols-7 items-center h-16 max-w-lg mx-auto px-1">
+      <div className="grid grid-cols-4 items-center h-16 max-w-lg mx-auto px-1">
         {tabs.map((tab) => {
-          const isActive = activeTab === tab.id;
+          const isActive = TAB_GROUP[activeTab] === tab.id;
           return (
             <button
               key={tab.id}

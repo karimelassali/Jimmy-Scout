@@ -45,6 +45,7 @@ import {
   Database,
 } from 'lucide-react';
 import { AgentActionsPanel } from './AgentActionsPanel.tsx';
+import { dueCallbacks, telHref } from '@/packages/types/src/enrichment.ts';
 import { CantonIcon } from '../common/CantonIcon.tsx';
 import {
   getJimmyMascotState,
@@ -137,13 +138,13 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
     }
   };
 
-  const toggleEngine = async (key: 'discovery_active' | 'outreach_active') => {
-    const nextState = !settings[key];
+  const toggleEngine = async (key: 'discovery_active' | 'outreach_active' | 'agent_discovery_active' | 'internal_discovery_active') => {
+    const nextState = !(settings[key] ?? settings.discovery_active);
     try {
       await onUpdateSettings({ [key]: nextState });
       await onRefreshAll();
       showToast(
-        `${key === 'discovery_active' ? 'Recherche de sociétés' : 'Envoi automatique'} ${
+        `${key === 'outreach_active' ? 'Envoi automatique' : key === 'agent_discovery_active' ? 'Chasse Monty' : key === 'internal_discovery_active' ? 'Recherche interne' : 'Recherche de sociétés'} ${
           nextState ? 'activé' : 'en pause'
         }`
       );
@@ -545,6 +546,18 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
       </div>
 
       <AgentActionsPanel />
+      {dueCallbacks(companies).length > 0 && (
+        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <h2 className="font-heading font-bold text-[#0B2240]">⏰ Rappels d’appel ({dueCallbacks(companies).length})</h2>
+          {dueCallbacks(companies).slice(0, 5).map(({ company, log }) => (
+            <p key={log.id} className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+              <b>{company.name}</b><span>{log.callback_at ? new Date(log.callback_at).toLocaleString('fr-CH') : ''}</span>
+              {log.note && <span className="text-slate-500">— {log.note}</span>}
+              {telHref(company.phone) && <a href={telHref(company.phone)!} className="rounded-full bg-[#178A5B] px-3 py-1 font-bold text-white">📞 Appeler</a>}
+            </p>
+          ))}
+        </section>
+      )}
 
       {/* Jimy briefing */}
       <section
@@ -700,9 +713,9 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-heading font-medium text-sm text-[#0B2240]">Recherche de sociétés</h3>
                   <span className={`text-[10px] font-medium px-2 py-0.5 rounded-md ${
-                    settings.is_active && settings.discovery_active ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500'
+                    settings.is_active && (settings.internal_discovery_active ?? settings.discovery_active) ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500'
                   }`}>
-                    {settings.is_active && settings.discovery_active ? statusFr(discoveryStatus?.state) : 'en pause'}
+                    {settings.is_active && (settings.internal_discovery_active ?? settings.discovery_active) ? statusFr(discoveryStatus?.state) : 'en pause'}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
@@ -734,7 +747,8 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex w-full flex-col items-stretch gap-3 shrink-0 sm:w-auto sm:items-end">
+              <div className="[&>button]:w-full [&>button]:whitespace-nowrap sm:[&>button]:w-auto">
               <Button
                 label="Chercher maintenant"
                 variant="secondary"
@@ -744,12 +758,15 @@ export const ControlScreen: React.FC<ControlScreenProps> = ({
                 isDisabled={!discoveryStatus?.provider_configured}
                 icon={<Search className="w-3.5 h-3.5" />}
               />
-              <Switch
-                label="Recherche automatique de sociétés"
-                isLabelHidden
-                value={settings.discovery_active}
-                onChange={() => void toggleEngine('discovery_active')}
-              />
+              </div>
+              <div className="flex flex-col gap-2 text-xs font-medium text-slate-600">
+                <span className="flex items-center justify-between gap-3">🔎 Chasse Monty
+                  <Switch label="Chasse Monty (agent)" isLabelHidden value={settings.agent_discovery_active ?? settings.discovery_active}
+                    onChange={() => void toggleEngine('agent_discovery_active')} /></span>
+                <span className="flex items-center justify-between gap-3">🏢 Recherche interne
+                  <Switch label="Recherche interne Foursquare/OSM" isLabelHidden value={settings.internal_discovery_active ?? settings.discovery_active}
+                    onChange={() => void toggleEngine('internal_discovery_active')} /></span>
+              </div>
             </div>
           </div>
 

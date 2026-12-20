@@ -97,3 +97,26 @@ Railway, one web service, branch `main`, Dockerfile builder, one replica
 - `GUIDE.md` — operator guide (7 bottom tabs + Guide screen; see that file).
 - `RAILWAY_DEPLOYMENT.md` — production deployment + env var list.
 - `AGENTS.md` — guidance for AI coding agents (Astryx UI workflow).
+
+## Gemini upgrades (20 Dec 2026, branch feat/gemini-upgrades)
+
+Accueil / Entreprises / Affaires / Plus (4 tabs; Dossiers, Envoyés, Scanner,
+Zefix, Réglages, Guide, Portail vendeur live under Plus/Affaires).
+Per company: Appeler (tel:), call outcome/notes/callback reminders, opening
+hours, machinery fleet + gallery, decision makers, prospect score, Leaflet
+map (verified coordinates only). Affaires: selling-opportunity radar, profit
+calculator (saveable per dossier), market asking-price comparison.
+Seller portal: `/?tab=portal` (FR/DE/IT, no account, honeypot + rate limit,
+creates a dossier). Enrichment backfill: startup + throttled on
+`GET /api/companies` + `POST /api/companies/backfill-enrichment`; fills only
+empty fields from the firm's own site, manual corrections win.
+Discovery flags split: `agent_discovery_active` (Monty hunt briefing) vs
+`internal_discovery_active` (Foursquare/OSM loop); both fall back to legacy
+`discovery_active`. Optional named admin tokens:
+`JIMISCOUT_ADMIN_TOKENS="karim:…,mimo:…"` (additive; shared token still works).
+Agent API candidates now accept `phone` (+`phone_source_url`), `opening_hours`,
+`fleet[]`, `gallery[]`, `contacts[]`, `latitude/longitude`; briefing rules
+request them. New agent endpoints: `POST /api/agent/opportunities`,
+`POST /api/agent/market-listings`. Migration
+`supabase/migrations/20261220000000_gemini_upgrades.sql` is optional at deploy
+(state-file persistence first, SQL mirror after applying it).

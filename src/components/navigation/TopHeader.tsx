@@ -6,7 +6,7 @@ import { Badge } from '@astryxdesign/core/Badge';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { TabList, Tab } from '@astryxdesign/core/TabList';
 import { PWAInstallButton } from '../pwa/PWAInstallButton.tsx';
-import { TabId } from './BottomBar.tsx';
+import { TabId, TAB_GROUP } from './BottomBar.tsx';
 
 interface TopHeaderProps {
   activeTab: TabId;
@@ -39,19 +39,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 }) => {
   const navItems: Array<{ id: TabId; label: string; count?: number }> = [
     { id: 'control', label: 'Accueil' },
-    { id: 'leads', label: 'Dossiers', count: unreadCount },
-    { id: 'emails', label: 'Courriels', count: sentCount },
-    { id: 'targets', label: 'Régions' },
-    { id: 'scanner', label: 'Scanner' },
-    { id: 'persona', label: 'Réglages' },
-    { id: 'zefix', label: 'Zefix' },
+    { id: 'targets', label: 'Entreprises' },
+    { id: 'affaires', label: 'Affaires', count: unreadCount },
+    { id: 'plus', label: 'Plus', count: sentCount },
   ];
-
-  const tabValue = activeTab === 'guide' ? 'control' : activeTab;
+  const tabValue = TAB_GROUP[activeTab];
 
   return (
     <header className="sticky top-0 w-full z-40 bg-(--color-background-surface)/95 backdrop-blur-md border-b border-(--color-border-emphasized) pt-safe">
-      <div className="max-w-7xl mx-auto h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-6">
+      <div className="max-w-7xl mx-auto h-16 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-6">
         {/* Zone 1: Official JimiScout Logo & Live Agent Status */}
         <div className="flex items-center gap-3 shrink-0">
           <a
@@ -66,7 +62,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <img
               src="/assets/jimiscout-logo.png"
               alt="JimiScout"
-              className="h-10 w-auto object-contain rounded-lg"
+              className="h-9 w-auto max-w-[64px] sm:h-10 sm:max-w-none object-contain rounded-lg"
             />
           </a>
 
@@ -115,7 +111,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         </div>
 
         {/* Zone 3: Astryx Action Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {onOpenJimmy && (
             <Button
               label="Jimmy"
@@ -146,6 +142,18 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           )}
 
           {onOpenGuide && (
+            <>
+            <span className="sm:hidden">
+              <IconButton
+                label="Aide"
+                tooltip="Ouvrir le guide de Jimy"
+                variant={activeTab === 'guide' ? 'primary' : 'ghost'}
+                size="sm"
+                icon={<Compass className={`w-4 h-4 ${activeTab === 'guide' ? 'text-white' : 'text-[#FF6B00]'}`} />}
+                onClick={onOpenGuide}
+              />
+            </span>
+            <span className="hidden sm:inline-flex">
             <Button
               label="Aide"
               variant={activeTab === 'guide' ? 'primary' : 'ghost'}
@@ -160,12 +168,25 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               onClick={onOpenGuide}
               tooltip="Ouvrir le guide de Jimy"
             />
+            </span>
+            </>
           )}
 
           <PWAInstallButton />
 
           {activeTab !== 'leads' && onPrimaryAction && (
             <div data-tour="process-inbound-btn">
+              <span className="sm:hidden">
+                <IconButton
+                  label="Coller une réponse"
+                  tooltip="Analyser et créer un dossier depuis une réponse reçue"
+                  variant="primary"
+                  size="sm"
+                  icon={<Mail className="w-4 h-4" />}
+                  onClick={onPrimaryAction}
+                />
+              </span>
+              <span className="hidden sm:inline-flex">
               <Button
                 label="Coller une réponse"
                 variant="primary"
@@ -174,6 +195,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onClick={onPrimaryAction}
                 tooltip="Analyser et créer un dossier depuis une réponse reçue"
               />
+              </span>
             </div>
           )}
         </div>

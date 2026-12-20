@@ -1,4 +1,4 @@
-import { DealStatus, LeadIntent } from './database.ts';
+import { DealStatus, LeadIntent, ProfitCalculation } from './database.ts';
 
 export interface DetectedMachinery {
   type: string;        // 'Pelle sur chenilles', 'Camion benne 4 essieux', etc.
@@ -103,6 +103,9 @@ export interface InboundLead {
   watchlist_matches?: string[];
   seller_reliability_score?: number;
   seller_history_summary?: string;
+  profit_calculation?: ProfitCalculation | null;
+  seller_photos?: string[];
+  source?: string | null;
 }
 
 export interface EquipmentRecord {

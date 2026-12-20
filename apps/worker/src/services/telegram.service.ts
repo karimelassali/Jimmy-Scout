@@ -236,6 +236,13 @@ export class TelegramService {
     return this.sendToAll(formatReplyNotification(alert));
   }
 
+  async sendOpportunityAlert(opp: {company_name:string;machine:string;signal:string;source_url:string;canton?:string|null;price_raw?:string|null}): Promise<TelegramSendResult> {
+    const icon = opp.signal==='liquidation'||opp.signal==='auction' ? '🔴' : '🔥';
+    return this.sendText(`${icon} <b>Nouvelle opportunité</b>\n${escapeHtml(opp.company_name)}${opp.canton?` (${escapeHtml(opp.canton)})`:''}\n🚜 ${escapeHtml(opp.machine)}\n${opp.price_raw?`💰 ${escapeHtml(opp.price_raw)}\n`:''}<a href="${escapeHtml(opp.source_url)}">Voir l’annonce</a>`);
+  }
+  async sendCallbackReminder(companyName: string, phone: string|null, note: string|null): Promise<TelegramSendResult> {
+    return this.sendText(`⏰ <b>Rappel d’appel</b>\n${escapeHtml(companyName)}${phone?`\n📞 ${escapeHtml(phone)}`:''}${note?`\n${escapeHtml(note)}`:''}`);
+  }
   async verifyBot(): Promise<{
     connected: boolean;
     username?: string;
