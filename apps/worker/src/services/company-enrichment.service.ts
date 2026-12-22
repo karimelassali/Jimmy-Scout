@@ -5,7 +5,7 @@
 import type { Company, Opportunity } from '@/packages/types/src/database.ts';
 import {
   FLEET_PAGE_HINTS, SALE_HINTS, detectSignal, extractContactsFromText,
-  extractFleetFromText, extractGalleryFromHtml, extractOpeningHoursFromHtml,
+  extractFleetFromText, extractGalleryFromHtml, extractMachineImages, extractOpeningHoursFromHtml,
   extractSwissPhones, findMachineDetailUrl, htmlToText, normalizeSwissPhone,
   sanitizeFleet, unsoldFleet, validCoordinates,
 } from '@/packages/types/src/enrichment.ts';
@@ -96,10 +96,21 @@ export async function scrapeCompanyEnrichment(company: Company): Promise<Enrichm
         // Link the exact machine page when the sale index links to it;
         // the general index only when no detail page is named.
         const detailUrl = findMachineDetailUrl(page.html, page.url, fleet[0].brand, fleet[0].model);
+        // Offer photos for the Telegram alert: the exact machine page's
+        // own pictures first; the sale index only as fallback.
+        let imageUrls = extractMachineImages(page.html, page.url);
+        if (detailUrl && detailUrl !== page.url) {
+          try {
+            const detail = await fetchPublicHtml(detailUrl);
+            const detailImages = extractMachineImages(detail.html, detail.url.toString());
+            if (detailImages.length) imageUrls = detailImages;
+          } catch {}
+        }
         opportunities.push({ id: '', company_id: company.id, company_name: company.name, canton: company.canton,
           machine, signal, source_url: detailUrl || page.url, published_at: null, detected_at: new Date().toISOString(),
           price_chf: price ? Number(price.replace(/[^\d]/g, '')) || null : null, price_raw: price ? `CHF ${price.trim()}` : null,
-          status: 'new', evidence: fleet[0].evidence || text.slice(0, 300) });
+          status: 'new', evidence: fleet[0].evidence || text.slice(0, 300),
+          image_url: imageUrls[0] || null, image_urls: imageUrls });
       }
     }
   }
