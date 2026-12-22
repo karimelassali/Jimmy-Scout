@@ -48,7 +48,7 @@ export interface FleetItem { brand:string; model?:string|null; category?:string|
 export interface GalleryImage { url:string; source_url?:string|null; alt?:string|null; }
 export interface ContactPerson { name:string; role?:string|null; email?:string|null; phone?:string|null; evidence_url?:string|null; }
 export type OpportunitySignal='for_sale'|'liquidation'|'auction'|'fleet_renewal'|'new_delivery';
-export interface Opportunity { id:string; company_id?:string|null; company_name:string; canton?:string|null; machine:string; signal:OpportunitySignal; source_url:string; published_at?:string|null; detected_at:string; price_chf?:number|null; price_raw?:string|null; status:'new'|'seen'|'contacted'|'dismissed'|'closed'; evidence?:string|null; }
+export interface Opportunity { id:string; company_id?:string|null; company_name:string; canton?:string|null; machine:string; signal:OpportunitySignal; source_url:string; published_at?:string|null; detected_at:string; price_chf?:number|null; price_raw?:string|null; status:'new'|'seen'|'contacted'|'dismissed'|'closed'; evidence?:string|null; image_url?:string|null; image_urls?:string[]; }
 export interface MarketListing { id:string; brand:string; model:string; year?:number|null; hours?:number|null; asking_price_chf:number; location?:string|null; canton?:string|null; listed_at?:string|null; condition?:string|null; source_url?:string|null; created_at:string; }
 export interface ProfitCalculation { purchase_chf:number; transport_chf:number; repairs_chf:number; export_chf:number; resale_chf:number; net_profit_chf:number; margin_percent:number|null; updated_at:string; }
 

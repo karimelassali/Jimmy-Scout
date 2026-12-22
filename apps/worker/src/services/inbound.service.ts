@@ -413,6 +413,7 @@ export class InboundProcessingService {
                 intent: analysis.intent,
                 machinery: analysis.machinery_detected || [],
                 askingPrice: analysis.machinery_detected?.[0]?.asking_price || undefined,
+                imageUrls: (createdLead as any).seller_photos || [],
               })
               .catch((err: any) => ({ success: false, error: err?.message || 'Telegram failed' }));
         if (!(telegramResult as any).alreadyNotified) {
@@ -483,6 +484,7 @@ export class InboundProcessingService {
           sellerPhone: analysis.contact_phone || existingCompany?.phone || undefined,
           sellerEmail: senderEmail,
           summary: analysis.french_summary,
+          imageUrls: (enrichedLead as any).seller_photos || (createdLead as any).seller_photos || [],
         });
 
         await supabaseDataService.updateLead(enrichedLead.id, {

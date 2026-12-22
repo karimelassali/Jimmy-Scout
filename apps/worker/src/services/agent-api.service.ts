@@ -207,6 +207,9 @@ export interface AgentBriefing {
     contacts_requested: boolean;
     opening_hours_requested: boolean;
     coordinates_requested: boolean;
+    /** Opportunities should carry image_urls (real listing photos, cap 5)
+        so Telegram alerts show the machine, not just text. */
+    opportunity_image_urls_requested: boolean;
     opportunities_endpoint: string;
     max_submit_per_run: number;
     max_check_per_call: number;
@@ -314,6 +317,7 @@ export function buildBriefing(snapshot: AgentSnapshot, now = new Date()): AgentB
       contacts_requested: true,
       opening_hours_requested: true,
       coordinates_requested: true,
+      opportunity_image_urls_requested: true,
       opportunities_endpoint: '/api/agent/opportunities',
       max_submit_per_run: MAX_SUBMIT_CANDIDATES,
       max_check_per_call: MAX_CHECK_CANDIDATES,

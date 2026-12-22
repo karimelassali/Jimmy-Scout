@@ -12,6 +12,8 @@ export interface TelegramDealAlert {
   sellerPhone?: string;
   sellerEmail: string;
   summary: string;
+  /** Real offer photos only (e.g. seller_photos on the dossier); never stock. */
+  imageUrls?: string[];
 }
 
 export interface TelegramReplyAlert {
@@ -26,6 +28,7 @@ export interface TelegramReplyAlert {
   intent?: string;
   machinery?: DetectedMachinery[];
   askingPrice?: string;
+  imageUrls?: string[];
 }
 
 export const DEFAULT_APP_BASE_URL = 'https://jimyscout-production.up.railway.app';
@@ -124,6 +127,8 @@ export interface TelegramOpportunityAlert {
   source_url: string;
   canton?: string | null;
   price_raw?: string | null;
+  image_url?: string | null;
+  image_urls?: string[];
 }
 
 /** Pure formatter (unit-tested): radar hit on a seller's own sale page.
@@ -145,6 +150,32 @@ export function formatOpportunityAlert(opp: TelegramOpportunityAlert): string {
   return lines.join('\n');
 }
 
+
+/** Telegram photo captions cap at 1024 chars. Truncate the body, never the
+ *  final link line, so source + exact listing link always survive. */
+export function truncateTelegramCaption(text: string, max = 1024): string {
+  if (text.length <= max) return text;
+  const lines = text.split('\n');
+  const linkLine = lines.length > 1 && lines[lines.length - 1].includes('<a href=') ? lines.pop()! : '';
+  const suffix = linkLine ? `\n…\n${linkLine}` : '…';
+  const body = lines.join('\n');
+  return body.slice(0, Math.max(0, max - suffix.length)).trimEnd() + suffix;
+}
+
+/** Offer photos for an alert: real http(s) image URLs only, deduped, cap 5
+ *  (one sendPhoto, or a sendMediaGroup album when several). */
+export function sanitizeOfferPhotoUrls(input?: Array<string | null | undefined> | null): string[] {
+  const out: string[] = []; const seen = new Set<string>();
+  for (const raw of input || []) {
+    const url = String(raw || '').trim();
+    if (!/^https?:\/\/[^\s]+$/i.test(url) || seen.has(url)) continue;
+    if (/logo|favicon|icon|sprite|avatar|placeholder|tracking|pixel|dummy|portrait/i.test(url)) continue;
+    seen.add(url); out.push(url);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
 export interface TelegramSendResult {
   success: boolean;
   messageId?: number;
@@ -154,6 +185,8 @@ export interface TelegramSendResult {
   recipients?: { attempted: number; delivered: number; failed: number };
   /** Per-recipient failures, identified by 1-based position, never by chat ID. */
   recipientErrors?: string[];
+  /** Photos attached to the alert (0 = text only / fell back to text). */
+  photos?: number;
 }
 
 /**
@@ -183,33 +216,81 @@ export class TelegramService {
     return parseTelegramChatIds(process.env.TELEGRAM_CLIENT_CHAT_ID ?? config.telegram.chatId);
   }
 
-  /** Send one message to every configured recipient; success if any succeeds. */
-  private async sendToAll(text: string): Promise<TelegramSendResult> {
+  /** One Telegram API call; returns message_id on success, throws with the
+   *  Telegram description otherwise. Media groups return an array. */
+  private async callTelegram(token: string, method: string, payload: Record<string, unknown>): Promise<number | undefined> {
+    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      return Array.isArray(data.result) ? data.result[0]?.message_id : data.result?.message_id;
+    }
+    throw new Error(data?.description || 'Telegram a refusé le message.');
+  }
+
+  /** Send one alert to every configured recipient; success if any succeeds.
+   *  With real offer photos (Karim, 22 Dec 2026): one photo = sendPhoto,
+   *  several = sendMediaGroup album (cap 5, caption on the first). If the
+   *  photo send fails for a recipient, that recipient still gets the full
+   *  text via sendMessage — an alert is never lost over a picture. */
+  private async sendToAll(text: string, imageUrls?: Array<string | null | undefined> | null): Promise<TelegramSendResult> {
     const token = this.botToken();
     const chatIds = this.chatIds();
     if (!token || chatIds.length === 0) {
       return { success: false, error: 'Telegram n’est pas configuré.' };
     }
+    const photos = sanitizeOfferPhotoUrls(imageUrls);
+    const caption = truncateTelegramCaption(text);
 
     let delivered = 0;
+    let photosDelivered = 0;
     let firstMessageId: number | undefined;
     const recipientErrors: string[] = [];
 
     for (const [index, chatId] of chatIds.entries()) {
       try {
-        const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
-        });
-        const data = await res.json();
-        if (res.ok && data.ok) {
-          delivered += 1;
-          if (firstMessageId === undefined) firstMessageId = data.result?.message_id;
+        let messageId: number | undefined;
+        if (photos.length === 1) {
+          messageId = await this.callTelegram(token, 'sendPhoto', {
+            chat_id: chatId, photo: photos[0], caption, parse_mode: 'HTML',
+          });
+          photosDelivered += 1;
+        } else if (photos.length > 1) {
+          messageId = await this.callTelegram(token, 'sendMediaGroup', {
+            chat_id: chatId,
+            media: photos.map((photo, i) => ({
+              type: 'photo', media: photo,
+              ...(i === 0 ? { caption, parse_mode: 'HTML' } : {}),
+            })),
+          });
+          photosDelivered += 1;
         } else {
-          recipientErrors.push(`recipient ${index + 1}: ${data?.description || 'Telegram a refusé le message.'}`);
+          messageId = await this.callTelegram(token, 'sendMessage', {
+            chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true,
+          });
         }
+        delivered += 1;
+        if (firstMessageId === undefined) firstMessageId = messageId;
       } catch (err: any) {
+        // Photo path failed (bad URL, Telegram fetch refused…): fall back
+        // to the plain text alert for this recipient.
+        if (photos.length > 0) {
+          try {
+            const messageId = await this.callTelegram(token, 'sendMessage', {
+              chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true,
+            });
+            delivered += 1;
+            if (firstMessageId === undefined) firstMessageId = messageId;
+            recipientErrors.push(`recipient ${index + 1}: photo failed (${err?.message || 'error'}), text sent instead`);
+            continue;
+          } catch (fallbackErr: any) {
+            recipientErrors.push(`recipient ${index + 1}: ${fallbackErr?.message || 'Connexion à Telegram impossible.'}`);
+            continue;
+          }
+        }
         recipientErrors.push(`recipient ${index + 1}: ${err?.message || 'Connexion à Telegram impossible.'}`);
       }
     }
@@ -220,6 +301,7 @@ export class TelegramService {
         success: true,
         messageId: firstMessageId,
         recipients,
+        photos: photosDelivered > 0 ? photos.length : 0,
         ...(recipientErrors.length > 0 ? { recipientErrors } : {}),
       };
     }
@@ -228,14 +310,15 @@ export class TelegramService {
       error: recipientErrors.join('; ') || 'Telegram a refusé le message.',
       recipients,
       recipientErrors,
+      photos: 0,
     };
   }
 
-  async sendText(text: string): Promise<TelegramSendResult> {
+  async sendText(text: string, imageUrls?: Array<string | null | undefined> | null): Promise<TelegramSendResult> {
     if (process.env.JIMISCOUT_STUB_EXTERNAL === 'true') {
-      return { success: true, messageId: Math.floor(10000 + Math.random() * 90000), simulated: true };
+      return { success: true, messageId: Math.floor(10000 + Math.random() * 90000), simulated: true, photos: sanitizeOfferPhotoUrls(imageUrls).length };
     }
-    return this.sendToAll(text);
+    return this.sendToAll(text, imageUrls);
   }
 
   async sendDealNotification(deal: TelegramDealAlert): Promise<TelegramSendResult & { botUsername?: string }> {
@@ -245,6 +328,7 @@ export class TelegramService {
         messageId: Math.floor(10000 + Math.random() * 90000),
         botUsername: 'Jimy_scout_bot',
         simulated: true,
+        photos: sanitizeOfferPhotoUrls(deal.imageUrls).length,
       };
     }
 
@@ -255,19 +339,19 @@ export class TelegramService {
       };
     }
 
-    return this.sendToAll(formatDealNotification(deal));
+    return this.sendToAll(formatDealNotification(deal), deal.imageUrls);
   }
 
   /** Alert for genuine replies that are not confirmed hot deals. Goes to all recipients. */
   async sendReplyNotification(alert: TelegramReplyAlert): Promise<TelegramSendResult> {
     if (process.env.JIMISCOUT_STUB_EXTERNAL === 'true') {
-      return { success: true, messageId: Math.floor(10000 + Math.random() * 90000), simulated: true };
+      return { success: true, messageId: Math.floor(10000 + Math.random() * 90000), simulated: true, photos: sanitizeOfferPhotoUrls(alert.imageUrls).length };
     }
-    return this.sendToAll(formatReplyNotification(alert));
+    return this.sendToAll(formatReplyNotification(alert), alert.imageUrls);
   }
 
   async sendOpportunityAlert(opp: TelegramOpportunityAlert): Promise<TelegramSendResult> {
-    return this.sendText(formatOpportunityAlert(opp));
+    return this.sendText(formatOpportunityAlert(opp), [...(opp.image_urls || []), opp.image_url]);
   }
   async sendCallbackReminder(companyName: string, phone: string|null, note: string|null): Promise<TelegramSendResult> {
     return this.sendText(`⏰ <b>Rappel d’appel</b>\n${escapeHtml(companyName)}${phone?`\n📞 ${escapeHtml(phone)}`:''}${note?`\n${escapeHtml(note)}`:''}`);

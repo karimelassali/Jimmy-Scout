@@ -1136,7 +1136,7 @@ app.post('/api/seller-portal', rateLimit(5, 3600_000), async (req, res) => {
       match_score: 90, equipment_fit_score: 90, needs_review: true,
       seller_photos: photos, source: 'seller_portal',
     } as any);
-    await telegramService.sendText(`🚜 <b>Machine proposée (portail vendeur)</b>\n${machine}\nContact: ${contact}`).catch(()=>null);
+    await telegramService.sendText(`🚜 <b>Machine proposée (portail vendeur)</b>\n${machine}\nContact: ${contact}`, photos).catch(()=>null);
     res.status(201).json({ ok: true, lead_id: lead.id });
   } catch (err: any) { res.status(500).json({ error: err?.message }); }
 });
@@ -1773,6 +1773,7 @@ app.post('/api/test-telegram', rateLimit(10, 60_000), async (_req, res) => {
         sellerPhone: latestLead.contact_phone || undefined,
         sellerEmail: latestLead.sender_email,
         summary: latestLead.ai_summary || latestLead.raw_body,
+        imageUrls: (latestLead as any).seller_photos || [],
       });
 
       return res.json({

@@ -215,6 +215,60 @@ export function extractGalleryFromHtml(html: string, baseUrl: string): GalleryIm
   return sanitizeGallery(imgs);
 }
 
+/** Real machine photos for a Telegram offer alert (Karim, 22 Dec 2026:
+ *  "add also the pictures of the offer everytime", plural — an album when
+ *  the listing has several). og:image / twitter:image first (the listing's
+ *  own chosen photo), then <img> photos, same-origin before CDN/other
+ *  hosts. Logos, icons, sprites, avatars, placeholders and tracking pixels
+ *  are skipped; nothing generic is ever invented. Cap 5 (Telegram album). */
+export const MAX_OFFER_PHOTOS = 5;
+const NON_MACHINE_IMAGE = /logo|favicon|icon|sprite|avatar|placeholder|tracking|pixel|badge|partner|sponsor|shutterstock|istock|getty|stock[-_]?photo|dummy|portrait|kontakt|contact[-_]?person|team[-_]?photo/i;
+export function sanitizeImageUrls(input: unknown, max = MAX_OFFER_PHOTOS): string[] {
+  const raw = Array.isArray(input) ? input : input ? [input] : [];
+  const out: string[] = []; const seen = new Set<string>();
+  for (const item of raw) {
+    const url = safeUrl(typeof item === 'string' ? item : (item as any)?.url);
+    if (!url || seen.has(url) || NON_MACHINE_IMAGE.test(url)) continue;
+    if (!/\.(jpe?g|png|webp|avif)(\?|$)/i.test(url)) continue;
+    seen.add(url); out.push(url);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+export function extractMachineImages(html: string, baseUrl: string, max = MAX_OFFER_PHOTOS): string[] {
+  let base: URL;
+  try { base = new URL(baseUrl); } catch { return []; }
+  const resolve = (raw: string): string | null => {
+    try { return safeUrl(new URL(raw.replace(/&amp;/g, '&'), base).toString()); } catch { return null; }
+  };
+  const og: string[] = [];
+  for (const m of html.matchAll(/<meta[^>]+(?:property|name)=["'](?:og:image(?::url)?|twitter:image)["'][^>]*>/gi)) {
+    const content = /content=["']([^"']+)["']/i.exec(m[0])?.[1];
+    const url = content ? resolve(content) : null;
+    if (url && !NON_MACHINE_IMAGE.test(url)) og.push(url);
+  }
+  const sameOrigin: string[] = []; const other: string[] = [];
+  for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
+    const tag = m[0];
+    const alt = /alt=["']([^"']*)["']/i.exec(tag)?.[1] || '';
+    // Lazyload sites (real case: Vetsch) put a data: placeholder in src
+    // and the real photo in data-src — data-src must win.
+    const srcset = /data-srcset=["']([^"']+)["']/i.exec(tag)?.[1] || /srcset=["']([^"']+)["']/i.exec(tag)?.[1];
+    const src = /data-src=["']([^"']+)["']/i.exec(tag)?.[1]
+      || /\ssrc=["']([^"']+)["']/i.exec(tag)?.[1]
+      || srcset?.split(',').map((s) => s.trim().split(/\s+/)[0]).filter(Boolean).pop();
+    if (!src || src.startsWith('data:')) continue;
+    const url = resolve(src);
+    if (!url || NON_MACHINE_IMAGE.test(url + ' ' + alt + ' ' + tag)) continue;
+    if (!/\.(jpe?g|png|webp|avif)(\?|$)/i.test(url)) continue;
+    const w = Number(/width=["']?(\d+)/i.exec(tag)?.[1] || 0);
+    const h = Number(/height=["']?(\d+)/i.exec(tag)?.[1] || 0);
+    if ((w && w < 200) || (h && h < 120)) continue; // icons / tracking pixels
+    (new URL(url).origin === base.origin ? sameOrigin : other).push(url);
+  }
+  return sanitizeImageUrls([...og, ...sameOrigin, ...other], max);
+}
+
 // ---------- Decision makers ----------
 export const ROLE_TERMS = ['Geschäftsführer', 'Geschäftsführerin', 'Directeur', 'Directrice', 'Werkstattleiter', 'Chef d’atelier', "Chef d'atelier", 'Fuhrparkleiter', 'Responsable du parc', 'Inhaber', 'Inhaberin', 'Propriétaire', 'Titulaire', 'Gérant', 'Gérante', 'Amministratore', 'Direttore', 'Titolare', 'CEO', 'Managing Director', 'Leiter Technik', 'Responsable technique'];
 export function extractContactsFromText(text: string, sourceUrl: string): ContactPerson[] {
@@ -328,6 +382,10 @@ export function sanitizeOpportunity(input: any, now = new Date()): Opportunity |
   // Never store a machine the seller already stamped sold/reserved.
   if (SOLD_MARKERS.test(`${machine} ${String(input?.evidence || '')}`)) return null;
   const signals: OpportunitySignal[] = ['for_sale', 'liquidation', 'auction', 'fleet_renewal', 'new_delivery'];
+  const imageUrls = sanitizeImageUrls([
+    ...(Array.isArray(input.image_urls) ? input.image_urls : []),
+    ...(input.image_url ? [input.image_url] : []),
+  ]);
   return { id: String(input.id || ''), company_id: input.company_id || null, company_name: company,
     canton: input.canton ? String(input.canton).toUpperCase().slice(0, 2) : null, machine,
     signal: signals.includes(input.signal) ? input.signal : 'for_sale', source_url: source,
@@ -335,7 +393,8 @@ export function sanitizeOpportunity(input: any, now = new Date()): Opportunity |
     price_chf: Number.isFinite(Number(input.price_chf)) && Number(input.price_chf) > 0 ? Number(input.price_chf) : null,
     price_raw: input.price_raw ? String(input.price_raw).slice(0, 80) : null,
     status: ['new', 'seen', 'contacted', 'dismissed', 'closed'].includes(input.status) ? input.status : 'new',
-    evidence: input.evidence ? String(input.evidence).slice(0, 400) : null };
+    evidence: input.evidence ? String(input.evidence).slice(0, 400) : null,
+    image_url: imageUrls[0] || null, image_urls: imageUrls };
 }
 
 // ---------- Score ----------
