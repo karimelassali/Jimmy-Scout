@@ -293,6 +293,33 @@ export function machineMarkedSold(text: string, brand: string, model?: string | 
 export function unsoldFleet(text: string, fleet: FleetItem[]): FleetItem[] {
   return fleet.filter((f) => !machineMarkedSold(text, f.brand, f.model));
 }
+/** Exact machine page behind a sale-index link, when the index links to it.
+ *  Real case 22 Dec 2026: Vetsch Klosters' alert linked the general
+ *  /verkauf-vermietung index, while the Actros 4148 has its own page
+ *  (/verkauf/4-achs-lastwagen-mercedes-benz-actros-4148). Only same-origin
+ *  anchors whose href or link text names the brand (and model, when known)
+ *  count; anything else stays unknown and the caller keeps the index URL. */
+export function findMachineDetailUrl(
+  html: string, baseUrl: string, brand: string, model?: string | null,
+): string | null {
+  let base: URL;
+  try { base = new URL(baseUrl); } catch { return null; }
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const brandKey = norm(brand === 'Caterpillar' ? 'caterpillar' : brand);
+  const modelKey = model ? norm(model) : '';
+  if (!brandKey) return null;
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    let u: URL;
+    try { u = new URL(m[1], base); } catch { continue; }
+    if (u.origin !== base.origin) continue;
+    if (u.toString() === base.toString()) continue;
+    const haystack = norm(`${decodeURIComponent(u.pathname)} ${m[2].replace(/<[^>]+>/g, ' ')}`);
+    if (!haystack.includes(brandKey)) continue;
+    if (modelKey && !haystack.includes(modelKey)) continue;
+    return u.toString();
+  }
+  return null;
+}
 export function sanitizeOpportunity(input: any, now = new Date()): Opportunity | null {
   const machine = String(input?.machine || '').trim().slice(0, 160);
   const source = safeUrl(input?.source_url);
