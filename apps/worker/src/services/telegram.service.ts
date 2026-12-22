@@ -67,6 +67,7 @@ export function formatReplyNotification(
   const price = alert.askingPrice || alert.machinery?.[0]?.asking_price;
   const lines = [
     title,
+    '🌐 <b>Source :</b> réponse e-mail',
     '',
     `🏢 <b>Entreprise:</b> ${escapeHtml(alert.companyName)}${alert.canton ? ` (${escapeHtml(alert.canton)})` : ''}`,
     `✉️ <b>De:</b> ${escapeHtml(alert.senderName ? `${alert.senderName} <${alert.senderEmail}>` : alert.senderEmail)}`,
@@ -102,6 +103,7 @@ export function formatDealNotification(
   const deepLink = buildLeadDeepLink(deal.leadId, env);
 
   return `🚨 <b>NOUVELLE OFFRE DE MACHINE DISPONIBLE</b>
+🌐 <b>Source :</b> réponse e-mail
 
 🏢 <b>Entreprise:</b> ${escapeHtml(deal.companyName)} (${escapeHtml(deal.canton)})
 🚜 <b>Matériel:</b> ${escapeHtml(machineryLine)}
@@ -113,6 +115,34 @@ export function formatDealNotification(
 📝 <b>Résumé:</b> "${escapeHtml(deal.summary)}"
 
 🔗 <a href="${escapeHtml(deepLink)}">Ouvrir l'offre dans JimiScout CRM</a>`;
+}
+
+export interface TelegramOpportunityAlert {
+  company_name: string;
+  machine: string;
+  signal: string;
+  source_url: string;
+  canton?: string | null;
+  price_raw?: string | null;
+}
+
+/** Pure formatter (unit-tested): radar hit on a seller's own sale page.
+ *  The source is named in plain words — Karim, 22 Dec 2026: alerts from
+ *  different sources (seller site / seller portal / e-mail reply) looked
+ *  alike, so he could not tell what he was opening. */
+export function formatOpportunityAlert(opp: TelegramOpportunityAlert): string {
+  const icon = opp.signal === 'liquidation' || opp.signal === 'auction' ? '🔴' : '🔥';
+  let host = '';
+  try { host = new URL(opp.source_url).hostname.replace(/^www\./, ''); } catch {}
+  const lines = [
+    `${icon} <b>Nouvelle opportunité</b>`,
+    `🌐 <b>Source :</b> site du vendeur${host ? ` (${escapeHtml(host)})` : ''}`,
+    `${escapeHtml(opp.company_name)}${opp.canton ? ` (${escapeHtml(opp.canton)})` : ''}`,
+    `🚜 ${escapeHtml(opp.machine)}`,
+  ];
+  if (opp.price_raw) lines.push(`💰 ${escapeHtml(opp.price_raw)}`);
+  lines.push(`<a href="${escapeHtml(opp.source_url)}">Voir la machine sur le site du vendeur</a>`);
+  return lines.join('\n');
 }
 
 export interface TelegramSendResult {
@@ -236,9 +266,8 @@ export class TelegramService {
     return this.sendToAll(formatReplyNotification(alert));
   }
 
-  async sendOpportunityAlert(opp: {company_name:string;machine:string;signal:string;source_url:string;canton?:string|null;price_raw?:string|null}): Promise<TelegramSendResult> {
-    const icon = opp.signal==='liquidation'||opp.signal==='auction' ? '🔴' : '🔥';
-    return this.sendText(`${icon} <b>Nouvelle opportunité</b>\n${escapeHtml(opp.company_name)}${opp.canton?` (${escapeHtml(opp.canton)})`:''}\n🚜 ${escapeHtml(opp.machine)}\n${opp.price_raw?`💰 ${escapeHtml(opp.price_raw)}\n`:''}<a href="${escapeHtml(opp.source_url)}">Voir l’annonce</a>`);
+  async sendOpportunityAlert(opp: TelegramOpportunityAlert): Promise<TelegramSendResult> {
+    return this.sendText(formatOpportunityAlert(opp));
   }
   async sendCallbackReminder(companyName: string, phone: string|null, note: string|null): Promise<TelegramSendResult> {
     return this.sendText(`⏰ <b>Rappel d’appel</b>\n${escapeHtml(companyName)}${phone?`\n📞 ${escapeHtml(phone)}`:''}${note?`\n${escapeHtml(note)}`:''}`);

@@ -6,8 +6,8 @@ import type { Company, Opportunity } from '@/packages/types/src/database.ts';
 import {
   FLEET_PAGE_HINTS, SALE_HINTS, detectSignal, extractContactsFromText,
   extractFleetFromText, extractGalleryFromHtml, extractOpeningHoursFromHtml,
-  extractSwissPhones, htmlToText, normalizeSwissPhone, sanitizeFleet,
-  unsoldFleet, validCoordinates,
+  extractSwissPhones, findMachineDetailUrl, htmlToText, normalizeSwissPhone,
+  sanitizeFleet, unsoldFleet, validCoordinates,
 } from '@/packages/types/src/enrichment.ts';
 import { fetchPublicHtml } from './company-discovery.service.ts';
 import { logoSourceWebsite } from './company-logo.ts';
@@ -93,8 +93,11 @@ export async function scrapeCompanyEnrichment(company: Company): Promise<Enrichm
       if (fleet.length) {
         const machine = `${fleet[0].brand}${fleet[0].model ? ' ' + fleet[0].model : ''}`;
         const price = /CHF\s?([\d'’\s]{3,})/i.exec(text)?.[1];
+        // Link the exact machine page when the sale index links to it;
+        // the general index only when no detail page is named.
+        const detailUrl = findMachineDetailUrl(page.html, page.url, fleet[0].brand, fleet[0].model);
         opportunities.push({ id: '', company_id: company.id, company_name: company.name, canton: company.canton,
-          machine, signal, source_url: page.url, published_at: null, detected_at: new Date().toISOString(),
+          machine, signal, source_url: detailUrl || page.url, published_at: null, detected_at: new Date().toISOString(),
           price_chf: price ? Number(price.replace(/[^\d]/g, '')) || null : null, price_raw: price ? `CHF ${price.trim()}` : null,
           status: 'new', evidence: fleet[0].evidence || text.slice(0, 300) });
       }
