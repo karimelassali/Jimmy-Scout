@@ -1,4 +1,4 @@
-import { AgentAction, SwissLanguage } from '@/packages/types/src/database.ts';
+import { AgentAction, AgentSettings, SwissLanguage } from '@/packages/types/src/database.ts';
 import { supabaseDataService } from './supabase.service.ts';
 import { smtpService, stripUnreplacedPlaceholders } from './smtp.service.ts';
 import { telegramService } from './telegram.service.ts';
@@ -186,8 +186,7 @@ export class AgentOrchestratorService {
     await supabaseDataService.updateAgentAction(action.id, { status: 'completed', completed_at: new Date().toISOString(), error: null });
   }
 
-  private async ensureDailyBriefing(now: Date) {
-    const settings = await supabaseDataService.getSettings();
+  private async ensureDailyBriefing(now: Date, settings: AgentSettings) {
     const mode = settings.feature_controls.daily_briefing;
     if (mode === 'off') return;
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(now);
@@ -263,10 +262,15 @@ export class AgentOrchestratorService {
     this.running = true;
     try {
       const settings = await supabaseDataService.getSettings();
-      if (!settings.is_active) return;
-      await this.ensureDailyBriefing(now);
+      // Karim, 24 Dec 2026: keep Jimmy off, daily résumé only. The résumé
+      // therefore runs while the master switch is off; every email action
+      // (follow-up, qualification, negotiation) stays untouched until the
+      // master switch is deliberately turned back on.
+      await this.ensureDailyBriefing(now, settings);
       const due = (await supabaseDataService.getAgentActions())
-        .filter((item) => item.status === 'scheduled' && new Date(item.scheduled_for).getTime() <= now.getTime())
+        .filter((item) => item.status === 'scheduled'
+          && new Date(item.scheduled_for).getTime() <= now.getTime()
+          && (settings.is_active || item.type === 'daily_briefing'))
         .sort((a, b) => new Date(a.scheduled_for).getTime() - new Date(b.scheduled_for).getTime());
       for (const action of due.slice(0, 2)) {
         try {
@@ -284,7 +288,7 @@ export class AgentOrchestratorService {
             continue;
           }
           if (action.type === 'daily_briefing') await this.sendBriefing(action);
-          else if (isSwissBusinessHours(now)) await this.sendEmailAction(action);
+          else if (settings.is_active && isSwissBusinessHours(now)) await this.sendEmailAction(action);
         } catch (err: any) {
           await supabaseDataService.updateAgentAction(action.id, { status: 'failed', error: err?.message || 'Action impossible.' });
         }

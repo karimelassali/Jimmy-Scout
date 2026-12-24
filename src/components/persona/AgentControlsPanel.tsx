@@ -18,7 +18,7 @@ const features: Array<{ key: keyof AgentFeatureControls; name: string; text: str
   { key: 'qualification', name: 'Questions au vendeur', text: 'Demande les informations qui manquent.', canAsk: true },
   { key: 'price_comparison', name: 'Comparaison du prix', text: 'Estime une fourchette et la marge possible.' },
   { key: 'watchlists', name: 'Listes de recherche', text: 'Signale une machine qui respecte vos règles.' },
-  { key: 'daily_briefing', name: 'Résumé Telegram', text: 'Envoie les meilleures affaires et les actions du jour.', canAsk: true },
+  { key: 'daily_briefing', name: 'Résumé Telegram', text: 'Envoie les meilleures affaires et les actions du jour, même si Jimmy est en pause.', canAsk: true },
   { key: 'negotiation', name: 'Aide à la négociation', text: 'Prépare un premier prix, un prix maximum et un message.', canAsk: true },
   { key: 'seller_intelligence', name: 'Qualité du vendeur', text: 'Montre son historique et un score de confiance.' },
 ];
@@ -187,7 +187,7 @@ export const AgentControlsPanel: React.FC<Props> = ({ settings, onUpdateSettings
           <div>
             <h2 className="font-heading font-bold text-[#0F172A]">Ce que Jimmy peut faire seul</h2>
             <p className="text-xs text-slate-600 mt-1">
-              Le bouton principal arrête tout. Ici, vous choisissez le niveau de liberté pour chaque travail.
+              Le bouton principal met Jimmy en pause, sauf le résumé Telegram quotidien. Ici, vous choisissez le niveau de liberté pour chaque travail.
             </p>
           </div>
         </div>

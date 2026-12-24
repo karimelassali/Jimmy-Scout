@@ -13,6 +13,7 @@ test('Jimmy AI knowledge covers the new 4-tab UI and features', () => {
     'Calculatrice de profit', 'prix DEMANDÉS',
     'portail vendeur', 'Proposez votre machine en 60 secondes',
     'Chasse Monty', 'Recherche interne', 'EN PAUSE',
+    'résumé Telegram quotidien continue même si Jimmy est en pause',
     'décideur', 'horaires', 'JimiScout',
   ]) {
     assert.ok(JIMMY_UI_KNOWLEDGE.includes(term), `knowledge missing: ${term}`);

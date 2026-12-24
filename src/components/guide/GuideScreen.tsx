@@ -159,7 +159,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({ onNavigate }) => {
         </div>
         <div className="mt-4 flex gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm leading-6 text-blue-950">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" />
-          <p><strong>Le grand bouton de l’accueil arrête tout.</strong> Même si une fonction est en « Auto », elle ne travaille pas quand Jimmy est en pause.</p>
+          <p><strong>Le grand bouton de l’accueil met Jimmy en pause.</strong> Les courriels, recherches et actions automatiques s’arrêtent. Seule exception : le résumé Telegram quotidien continue selon son réglage — « Auto » l’envoie, « Me demander » attend votre validation, « Arrêt » ne l’envoie pas.</p>
         </div>
       </section>
 
