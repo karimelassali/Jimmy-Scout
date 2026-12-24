@@ -55,8 +55,10 @@ read-only and blocks all sends.
 
 ## How to pause / resume
 
-- Dashboard → master switch (top-right). Paused = no outreach, no discovery, no
-  IMAP-driven sends. The switch is the only way to start or stop the agent.
+- Dashboard → master switch (top-right). Paused = no outreach, no internal
+  discovery and no email actions. The daily Telegram résumé is the one
+  exception: it still follows its own Auto / approval / off setting while
+  Jimmy is paused.
 - The seed data (`supabase/seed.sql`) ships paused, with `[CLIENT NAME]` /
   `[CLIENT PHONE]` placeholders for the sender. Fill in the real buyer name and
   phone in Settings before the first real run.
